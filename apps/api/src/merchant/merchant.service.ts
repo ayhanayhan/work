@@ -203,6 +203,31 @@ export class MerchantService {
     return this.onboarding(tenantId, storeId);
   }
 
+  async onboardingDemoProducts(tenantId:string,storeId:string){
+    const tenant=await this.assertStore(tenantId,storeId);
+    const {onboarding}=this.onboardState(tenant.settings);
+    if(onboarding.required!==true||onboarding.completed===true)throw new BadRequestException('Demo ürün yükleme yalnızca kurulum sırasında yapılabilir');
+    if(onboarding.steps?.general!=='completed'||onboarding.steps?.branding!=='completed')throw new BadRequestException('Önce mağaza bilgilerini tamamlayın');
+    const rows=[
+      {title:'Örnek Tişört',price:349},
+      {title:'Örnek Sweatshirt',price:699},
+      {title:'Örnek Çanta',price:449},
+      {title:'Örnek Ayakkabı',price:899},
+      {title:'Örnek Şapka',price:239},
+      {title:'Örnek Aksesuar',price:199}
+    ];
+    let created=0;
+    for(let i=0;i<rows.length;i++){
+      const item=rows[i],slug='ticarti-demo-'+String(i+1).padStart(2,'0');
+      const existing=await this.prisma.product.findUnique({where:{storeId_slug:{storeId,slug}},select:{id:true}});
+      if(existing)continue;
+      await this.prisma.product.create({data:{storeId,title:item.title,slug,status:'DRAFT',description:'Bu bir örnek üründür. Yayınlamadan önce ürün bilgilerini düzenleyin.',metadata:{ticartiDemo:true},variants:{create:[{title:'Standart',sku:'DEMO-'+String(i+1).padStart(3,'0'),price:item.price}]}}});
+      created++;
+    }
+    await this.updateOnboarding(tenantId,storeId,{step:'demoProducts',status:'completed'});
+    return {created,total:rows.length,status:'completed'};
+  }
+
   async createStoreForUser(currentTenantId:string,userId:string,body:any){
     await this.assertStore(currentTenantId,currentTenantId);
     const name=String(body?.name||'').trim();
