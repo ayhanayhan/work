@@ -35,6 +35,7 @@ const groups = [
       ['Genel Ayarlar', 'Firma bilgileri, marka görselleri ve platform varsayılanlarını yönetin.', '/settings/general', Settings],
       ['Dil Ayarları', 'Platformda kullanılabilecek dilleri, varsayılan dili ve aktiflik durumunu yönetin.', '/settings/languages', Languages],
       ['Para Birimleri', 'Desteklenen para birimleri, semboller, formatlar ve varsayılan para birimi.', '/settings/currencies', WalletCards],
+      ['iyzico Ödeme Ayarları', 'Abonelik ve market ödeme sağlayıcısının bağlantısı, kart saklama durumu ve sözleşmeleri.', '/settings/iyzico', WalletCards],
       ['Ülkeler', 'Ülke, ISO kodu, telefon kodu ve aktif/pasif ülke tanımları.', '/settings/countries', Globe2],
       ['Harici Giriş Sağlayıcıları', 'Google, Facebook, Apple ve Microsoft ile giriş ayarlarını yönetin.', '/settings/auth-providers', KeyRound],
     ],
