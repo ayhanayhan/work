@@ -251,9 +251,16 @@ export class MerchantService {
   }
 
   async updateStore(tenantId: string, storeId: string, body: any) {
-    await this.assertStore(tenantId, storeId);
+    const current = await this.assertStore(tenantId, storeId);
     const allowed = ['name','domain','currency','locale','timezone','defaultCountry','weightUnit','dimensionUnit','activeTheme','logoUrl','faviconUrl','email','phone','companyName','taxNumber','taxOffice','addressText','seoTitle','seoDescription','maintenanceMode','settings'];
-    const data = Object.fromEntries(Object.entries(body).filter(([k]) => allowed.includes(k)));
+    const data: any = Object.fromEntries(Object.entries(body).filter(([k]) => allowed.includes(k)));
+    // Ordinary settings editors must never overwrite the authoritative wizard state.
+    if (data.settings && typeof data.settings === 'object' && !Array.isArray(data.settings)) {
+      const previous: any = current.settings && typeof current.settings === 'object' && !Array.isArray(current.settings) ? current.settings : {};
+      const merged: any = {...previous,...data.settings};
+      if (previous.onboarding && typeof previous.onboarding === 'object') merged.onboarding = previous.onboarding;
+      data.settings = merged;
+    }
     const updated=await this.prisma.tenant.update({ where: { id: storeId }, data });
     await this.cache.delPattern('public:site:*'); await this.cache.purgeTenant(tenantId);
     return updated;
