@@ -45,3 +45,16 @@
 - Sales channel and risk-level filters depend on models absent from `main`; API returns an explicit BadRequest instead of silently ignoring such filters.
 - Admin bulk product/order operations and other recovery routes remain unported.
 - Avoid deploying this branch before the Prisma migration and API/DB compatibility checks in a staged environment.
+
+
+## R2 — billing account source recovery (2026-12-03; draft only)
+Production was briefly routed to 00900-yir, health returned 200 but billing/account returned 404. User rolled traffic back to 00898-xif. No further deploy or database change is authorized by this commit.
+The uploaded local API snapshot TICARTI_API_SOURCE_RECOVERY_20261203-004423.zip contains the separate billing-account service and restriction policy. It has 244 Prisma models, while the pre-R2 PR schema has 104. The snapshot is not proven identical to production image 00898.
+- Restore GET admin/billing/account using the current MerchantAuthGuard, TenantGuard and settings.read permission, the original account response, and the existing restriction calculation. No modification to iyzico checkout or callbacks.
+- Account queries remain scoped to the authenticated tenant. Payment and invoice selects only retrieve returned fields, not payment tokens or raw provider payloads.
+- Add the BillingInvoice read model and three PlanPayment fields (subtotal, discountTotal, couponCode) to the PR schema as in the local snapshot. Existing PlanPayment uniqueness/index constraints are intentionally unchanged pending database comparison.
+- Preserve original restriction policy (including unknown / PAST_DUE behavior); review those cases and the ability of non-settings.read users to use the Admin gate separately, without relaxing permissions in this patch.
+- **No billing migration applied or finalized.** Actual database DDL must be compared first. Read-only inspection: docs/metronic-schema-preflight-20261203.sql.
+- Local Collection / InventoryLedgerEntry structures already exist in the snapshot, but differ from PR #6's proposed models. Do not run the existing R1 migration or Prisma db push on production; reconcile real tables and migrations first.
+- Focused mock contract test: npx tsx apps/api/scripts/check-billing-account-recovery.ts. This is not an authenticated HTTP or database integration test. Build and runtime tests still required.
+- Other local changes (payments, media, Master operations, schema, marketing) are not fully incorporated. Liquid runtime remains missing from the snapshot and this PR. Do not merge or deploy this branch solely because billing code is restored.

@@ -1176,7 +1176,31 @@ model PlanPayment {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
+  couponCode        String?
+  discountTotal     Decimal   @default(0) @db.Decimal(12, 2)
+  subtotal          Decimal?  @db.Decimal(12, 2)
+
   @@index([tenantId, status, createdAt])
+}
+
+model BillingInvoice {
+  id                String    @id
+  tenantId          String
+  planPaymentId     String    @unique
+  invoiceNumber     String    @unique
+  subtotal          Decimal   @db.Decimal(12, 2)
+  discountTotal     Decimal   @default(0) @db.Decimal(12, 2)
+  total             Decimal   @db.Decimal(12, 2)
+  currency          String    @default("TRY")
+  status            String    @default("ISSUED")
+  providerPaymentId String?
+  paidAt            DateTime?
+  billingInfo       Json?
+  issuedAt          DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime
+
+  @@index([tenantId, status, issuedAt])
 }
 
 model AppDefinition {
