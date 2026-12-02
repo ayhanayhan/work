@@ -1,6 +1,6 @@
 'use client';
 
-import {useCallback,useEffect,useMemo,useState} from 'react';
+import {Suspense,useCallback,useEffect,useMemo,useState} from 'react';
 import {useRouter,useSearchParams} from 'next/navigation';
 import Link from 'next/link';
 import {CreditCard,LoaderCircle,ShieldCheck} from 'lucide-react';
@@ -15,7 +15,7 @@ import {Label} from '@/components/ui/label';
 const API=process.env.NEXT_PUBLIC_API_URL||'/api/v1';
 type Kind='plan'|'theme';
 const money=(n:number,currency='TRY')=>new Intl.NumberFormat('tr-TR',{style:'currency',currency}).format(n);
-export default function CheckoutPage(){
+function CheckoutContent(){
  const router=useRouter(),query=useSearchParams();
  const kind:Kind=query.get('type')==='theme'?'theme':'plan';
  const id=query.get('id')||'',period=query.get('period')==='YEARLY'?'YEARLY':'MONTHLY';
@@ -78,3 +78,5 @@ export default function CheckoutPage(){
  </CardContent></Card></div>}
  </div></Container>;
 }
+
+export default function CheckoutPage(){return <Suspense fallback={<Container><div className="p-8 text-sm">Ödeme ekranı hazırlanıyor...</div></Container>}><CheckoutContent/></Suspense>}
