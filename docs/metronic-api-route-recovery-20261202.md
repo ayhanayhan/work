@@ -31,3 +31,17 @@
 - [ ] Prisma generate + API build
 - [ ] Admin build and live API response smoke tests
 - [ ] Staging test, then authorized deployment
+
+## R1 implemented in this branch (not yet build-verified)
+- `GET /v1/admin/commerce/products`: tenant-scoped pagination, search, brand/category/status/stock filters and summary using current Prisma schema.
+- `GET /v1/admin/commerce/orders`: tenant-scoped pagination, status/payment/fulfillment/source filters and summary using current Prisma schema.
+- `GET/POST/PATCH/DELETE /v1/admin/collections`: persistent manually/automated collections with translations, product links and rules.
+- `GET /v1/admin/inventory-ledger`: reads real persisted ledger entries only; does **not** invent past stock movements.
+- Additive Prisma models and migration for Collection/CollectionProduct/CollectionRule/InventoryLedgerEntry. Database migration not executed.
+
+## Explicit limitations
+- `/v1/storefront/:storeSlug/theme/render` is still missing: legacy route depends on a full LiquidThemeService and cannot be safely stubbed.
+- Inventory movement writing/stock-mutating operation integration has not been ported. A newly created empty event table does **not** mean historical movements are recovered.
+- Sales channel and risk-level filters depend on models absent from `main`; API returns an explicit BadRequest instead of silently ignoring such filters.
+- Admin bulk product/order operations and other recovery routes remain unported.
+- Avoid deploying this branch before the Prisma migration and API/DB compatibility checks in a staged environment.
