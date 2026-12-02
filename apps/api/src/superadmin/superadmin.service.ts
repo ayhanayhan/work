@@ -11,7 +11,8 @@ export class SuperAdminService {
     const key=String(process.env.IYZICO_API_KEY||'');
     const secret=String(process.env.IYZICO_SECRET_KEY||'');
     const uri=String(process.env.IYZICO_URI||'https://api.iyzipay.com');
-    const callbackBase=String(process.env.PUBLIC_API_URL||'').replace(/\\/$/,'');
+    const rawCallbackBase=String(process.env.PUBLIC_API_URL||'');
+    const callbackBase=rawCallbackBase.endsWith('/')?rawCallbackBase.slice(0,-1):rawCallbackBase;
     const contracts:any=await this.contractSettings();
     const entries=Array.isArray(contracts?.contracts)?contracts.contracts:[];
     return {
