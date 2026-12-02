@@ -18,6 +18,9 @@ export class MerchantController {
   @RequirePermission('settings.manage')
   @Patch('onboarding')
   updateOnboarding(@CurrentTenant() tenantId:string,@Body() body:any){return this.svc.updateOnboarding(tenantId,String(body?.storeId||''),body)}
+  @RequirePermission('settings.manage')
+  @Post('onboarding/demo-products')
+  demoProducts(@CurrentTenant() tenantId:string,@Body() body:any){return this.svc.onboardingDemoProducts(tenantId,String(body?.storeId||''))}
 
 
   @RequirePermission('analytics.read')
