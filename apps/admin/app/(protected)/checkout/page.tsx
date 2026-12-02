@@ -47,7 +47,7 @@ export default function CheckoutPage(){
    }).catch((e:any)=>{if(alive)setError(e.message)}).finally(()=>{if(alive)setLoading(false)});
    return()=>{alive=false};
  },[session?.tenantId,session?.storeId,id,kind,request]);
- const price=useMemo(()=>Number(kind==='plan'?(period==='YEARLY'?(item?.yearlyPrice??item?.monthlyPrice):item?.monthlyPrice):(item?.price??item?.basePrice)||0),[kind,period,item]);
+ const price=useMemo(()=>Number(kind==='plan'?(period==='YEARLY'?(item?.yearlyPrice??item?.monthlyPrice):item?.monthlyPrice):((item?.price??item?.basePrice)??0)),[kind,period,item]);
  const submit=async()=>{if(!item||submitting)return;setError('');
    if(!consent)return setError('Ödeme koşullarını okuyup onaylayın.');
    if(!buyer.name.trim()||!buyer.phone.trim()||!/^\d{10,11}$/.test(buyer.identityNumber.replace(/\D/g,'')))return setError('Ad, telefon ve 10 haneli VKN / 11 haneli TCKN bilgilerini tamamlayın.');
