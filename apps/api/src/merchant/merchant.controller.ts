@@ -35,7 +35,7 @@ export class MerchantController {
   @Delete('collections/:id')
   deleteCollection(@CurrentTenant() t:string,@Param('id') id:string,@Query('storeId') storeId:string){return this.svc.deleteCollection(t,storeId,id)}
 
-  @RequirePermission('inventory.read')
+  @RequirePermission('products.read')
   @Get('inventory-ledger')
   inventoryLedger(@CurrentTenant() t:string,@Query('storeId') storeId:string,@Query() query:any){return this.svc.inventoryLedger(t,storeId,query)}
 
