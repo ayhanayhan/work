@@ -269,6 +269,100 @@ export class MerchantService {
     });
   }
 
+  private metronicListNumber(value:unknown,fallback:number,max:number){
+    const n=Number(value);
+    return Number.isInteger(n)&&n>=1?Math.min(n,max):fallback;
+  }
+
+  // Metronic Admin paginated contracts. Uses only existing, tenant-scoped Prisma models.
+  async commerceProducts(tenantId:string,q:any){
+    const storeId=String(q?.storeId||'');
+    await this.assertStore(tenantId,storeId);
+    if(q?.salesChannelId)throw new BadRequestException('Satış kanalı filtresi bu API sürümünde desteklenmiyor.');
+    const page=this.metronicListNumber(q?.page,1,100000);
+    const limit=this.metronicListNumber(q?.limit,25,100);
+    const search=String(q?.q||'').trim().slice(0,150);
+    const status=String(q?.status||'ALL').toUpperCase();
+    if(status!=='ALL'&&!['ACTIVE','DRAFT','ARCHIVED'].includes(status))throw new BadRequestException('Geçersiz ürün durumu');
+    const where:any={storeId};
+    if(status!=='ALL')where.status=status;
+    if(q?.brandId&&q.brandId!=='ALL')where.brandId=String(q.brandId);
+    if(q?.categoryId&&q.categoryId!=='ALL')where.categories={some:{categoryId:String(q.categoryId)}};
+    if(search)where.OR=[
+      {title:{contains:search,mode:'insensitive'}},
+      {slug:{contains:search,mode:'insensitive'}},
+      {variants:{some:{OR:[{sku:{contains:search,mode:'insensitive'}},{barcode:{contains:search,mode:'insensitive'}}]}}}
+    ];
+    const stock=String(q?.stock||'ALL').toUpperCase();
+    if(!['ALL','OUT','LOW','IN'].includes(stock))throw new BadRequestException('Geçersiz stok filtresi');
+    if(stock!=='ALL'){
+      const inventoryWhere:any=stock==='OUT'?{onHand:{lte:0}}:stock==='LOW'?{onHand:{gt:0,lte:5}}:{onHand:{gt:0}};
+      where.variants={some:{inventory:inventoryWhere}};
+    }
+    const orderField=['title','createdAt','updatedAt','status'].includes(String(q?.sort))?String(q.sort):'createdAt';
+    const direction=q?.dir==='asc'?'asc':'desc';
+    const [total,items,active,draft,archived]=await this.prisma.$transaction([
+      this.prisma.product.count({where}),
+      this.prisma.product.findMany({where,skip:(page-1)*limit,take:limit,orderBy:{[orderField]:direction},include:{
+        brand:true,images:{orderBy:{sortOrder:'asc'},take:1},categories:{include:{category:true}},
+        variants:{include:{inventory:true,warehouseStocks:true}}
+      }}),
+      this.prisma.product.count({where:{storeId,status:'ACTIVE'}}),
+      this.prisma.product.count({where:{storeId,status:'DRAFT'}}),
+      this.prisma.product.count({where:{storeId,status:'ARCHIVED'}})
+    ]);
+    return {items,total,page,limit,pages:Math.max(1,Math.ceil(total/limit)),
+      summary:{total:active+draft+archived,active,draft,archived},channel:null};
+  }
+
+  async commerceOrders(tenantId:string,q:any){
+    const storeId=String(q?.storeId||'');
+    await this.assertStore(tenantId,storeId);
+    if(q?.salesChannelId)throw new BadRequestException('Satış kanalı filtresi bu API sürümünde desteklenmiyor.');
+    const risk=String(q?.risk||'ALL');
+    if(risk!=='ALL')throw new BadRequestException('Risk filtresi henüz mevcut sipariş şemasında desteklenmiyor.');
+    const page=this.metronicListNumber(q?.page,1,100000);
+    const limit=this.metronicListNumber(q?.limit,25,100);
+    const search=String(q?.q||'').trim().slice(0,150);
+    const where:any={storeId};
+    for(const [key,allowed] of Object.entries({
+      status:['DRAFT','PENDING_PAYMENT','PAID','PROCESSING','FULFILLED','CANCELLED','REFUNDED'],
+      paymentStatus:['PENDING','PAID','FAILED','REFUNDED','PARTIALLY_REFUNDED'],
+      fulfillmentStatus:['UNFULFILLED','PROCESSING','SHIPPED','DELIVERED','RETURNED']
+    })){
+      const value=String(q?.[key]||'ALL').toUpperCase();
+      if(value!=='ALL'){
+        if(!(allowed as string[]).includes(value))throw new BadRequestException('Geçersiz '+key);
+        where[key]=value;
+      }
+    }
+    if(q?.source&&q.source!=='ALL')where.source=String(q.source);
+    if(search){
+      const num=Number(search.replace(/[^0-9]/g,''));
+      where.OR=[
+        ...(Number.isInteger(num)&&num>0?[{number:num}]:[]),
+        {customer:{is:{OR:[
+          {email:{contains:search,mode:'insensitive'}},
+          {firstName:{contains:search,mode:'insensitive'}},
+          {lastName:{contains:search,mode:'insensitive'}}
+        ]}}},
+        {items:{some:{OR:[
+          {sku:{contains:search,mode:'insensitive'}},
+          {title:{contains:search,mode:'insensitive'}}
+        ]}}}
+      ];
+    }
+    const [total,items,pending,paid,unfulfilled]=await this.prisma.$transaction([
+      this.prisma.order.count({where}),
+      this.prisma.order.findMany({where,skip:(page-1)*limit,take:limit,orderBy:{createdAt:'desc'},
+        include:{customer:true,items:{select:{id:true,title:true,sku:true,quantity:true,total:true}}}}),
+      this.prisma.order.count({where:{storeId,status:{in:['PENDING_PAYMENT','PROCESSING']}}}),
+      this.prisma.order.count({where:{storeId,paymentStatus:'PAID'}}),
+      this.prisma.order.count({where:{storeId,fulfillmentStatus:'UNFULFILLED',status:{not:'CANCELLED'}}})
+    ]);
+    return {items,total,page,limit,pages:Math.max(1,Math.ceil(total/limit)),summary:{pending,paid,unfulfilled}};
+  }
+
   async products(tenantId: string, storeId: string, q?: string) {
     await this.assertStore(tenantId, storeId);
     const rows=await this.prisma.product.findMany({
