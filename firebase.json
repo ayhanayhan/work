@@ -48,6 +48,19 @@
         "firebase-debug.*.log"
       ],
       "alwaysDeployFromSource": true
+    },
+    {
+      "backendId": "commerce-master",
+      "rootDir": "./apps/master",
+      "ignore": [
+        "node_modules",
+        ".next",
+        "dist",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log"
+      ],
+      "alwaysDeployFromSource": true
     }
   ]
 }
