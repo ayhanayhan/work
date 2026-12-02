@@ -363,6 +363,120 @@ export class MerchantService {
     return {items,total,page,limit,pages:Math.max(1,Math.ceil(total/limit)),summary:{pending,paid,unfulfilled}};
   }
 
+
+  async collections(tenantId:string,storeId:string){
+    await this.assertStore(tenantId,storeId);
+    const rows=await this.prisma.collection.findMany({
+      where:{storeId},include:{products:{orderBy:{position:'asc'}},rules:{orderBy:{position:'asc'}}},
+      orderBy:[{sortOrder:'asc'},{title:'asc'}]
+    });
+    const tr=rows.length?await this.prisma.contentTranslation.findMany({
+      where:{storeId,entityType:'collection',entityId:{in:rows.map(x=>x.id)}}
+    }):[];
+    return rows.map(x=>({...x,translations:tr.filter(t=>t.entityId===x.id).map(t=>({locale:t.locale,fields:t.fields}))}));
+  }
+
+  private collectionInput(body:any){
+    const title=String(body?.title||'').trim();
+    if(title.length<2||title.length>200)throw new BadRequestException('Koleksiyon adı 2-200 karakter olmalı');
+    const slug=this.slugify(String(body?.slug||title));
+    if(!slug)throw new BadRequestException('Geçersiz koleksiyon adresi');
+    const mode=body?.mode==='AUTOMATED'?'AUTOMATED':'MANUAL';
+    const productIds=Array.from(new Set<string>((Array.isArray(body?.productIds)?body.productIds:[])
+      .map((id:any)=>String(id)).filter(Boolean))).slice(0,1000);
+    const rules=(Array.isArray(body?.rules)?body.rules:[]).slice(0,30).map((r:any,i:number)=>({
+      field:String(r?.field||'tag').slice(0,30),
+      operator:String(r?.operator||'equals').slice(0,30),
+      value:r?.value??'',
+      position:i
+    }));
+    return {title,slug,mode,description:body?.description?String(body.description).slice(0,10000):null,
+      isActive:body?.isActive!==false,sortOrder:Number(body?.sortOrder||0),productIds,rules};
+  }
+
+  async createCollection(tenantId:string,storeId:string,body:any){
+    await this.assertStore(tenantId,storeId);
+    const a=this.collectionInput(body);
+    if(a.productIds.length){
+      const count=await this.prisma.product.count({where:{id:{in:a.productIds},storeId}});
+      if(count!==a.productIds.length)throw new BadRequestException('Seçilen ürünler mağazaya ait değil');
+    }
+    return this.prisma.$transaction(async tx=>{
+      const row=await tx.collection.create({data:{
+        storeId,title:a.title,slug:a.slug,description:a.description,mode:a.mode,
+        isActive:a.isActive,sortOrder:a.sortOrder,
+        products:{create:a.mode==='MANUAL'?a.productIds.map((productId,position)=>({productId,position})):[]},
+        rules:{create:a.mode==='AUTOMATED'?a.rules:[]}
+      }});
+      await this.saveEntityTranslations(tx,storeId,'collection',row.id,body);
+      return tx.collection.findUnique({where:{id:row.id},include:{products:true,rules:true}});
+    });
+  }
+
+  async updateCollection(tenantId:string,storeId:string,id:string,body:any){
+    await this.assertStore(tenantId,storeId);
+    const existing=await this.prisma.collection.findFirst({where:{id,storeId}});
+    if(!existing)throw new NotFoundException('Koleksiyon bulunamadı');
+    const a=this.collectionInput({...existing,...body});
+    if(a.productIds.length){
+      const count=await this.prisma.product.count({where:{id:{in:a.productIds},storeId}});
+      if(count!==a.productIds.length)throw new BadRequestException('Seçilen ürünler mağazaya ait değil');
+    }
+    return this.prisma.$transaction(async tx=>{
+      await tx.collection.update({where:{id},data:{
+        title:a.title,slug:a.slug,description:a.description,mode:a.mode,
+        isActive:a.isActive,sortOrder:a.sortOrder
+      }});
+      if(Array.isArray(body?.productIds)||a.mode!=='MANUAL'){
+        await tx.collectionProduct.deleteMany({where:{collectionId:id}});
+        if(a.mode==='MANUAL'&&a.productIds.length)await tx.collectionProduct.createMany({
+          data:a.productIds.map((productId,position)=>({collectionId:id,productId,position}))
+        });
+      }
+      if(Array.isArray(body?.rules)||a.mode!=='AUTOMATED'){
+        await tx.collectionRule.deleteMany({where:{collectionId:id}});
+        if(a.mode==='AUTOMATED'&&a.rules.length)await tx.collectionRule.createMany({
+          data:a.rules.map(rule=>({collectionId:id,...rule}))
+        });
+      }
+      await this.saveEntityTranslations(tx,storeId,'collection',id,body);
+      return tx.collection.findUnique({where:{id},include:{products:true,rules:true}});
+    });
+  }
+
+  async deleteCollection(tenantId:string,storeId:string,id:string){
+    await this.assertStore(tenantId,storeId);
+    const row=await this.prisma.collection.findFirst({where:{id,storeId},select:{id:true}});
+    if(!row)throw new NotFoundException('Koleksiyon bulunamadı');
+    await this.prisma.collection.delete({where:{id}});
+    return {deleted:true,id};
+  }
+
+  async inventoryLedger(tenantId:string,storeId:string,q:any={}){
+    await this.assertStore(tenantId,storeId);
+    const page=this.metronicListNumber(q?.page,1,100000);
+    const limit=this.metronicListNumber(q?.limit,50,200);
+    const where:any={storeId};
+    if(q?.movementType&&q.movementType!=='ALL')where.movementType=String(q.movementType);
+    if(q?.warehouseId)where.warehouseId=String(q.warehouseId);
+    if(q?.variantId)where.variantId=String(q.variantId);
+    const [total,items]=await this.prisma.$transaction([
+      this.prisma.inventoryLedgerEntry.count({where}),
+      this.prisma.inventoryLedgerEntry.findMany({where,orderBy:{createdAt:'desc'},skip:(page-1)*limit,take:limit})
+    ]);
+    const warehouseIds=[...new Set(items.map(x=>x.warehouseId))];
+    const variantIds=[...new Set(items.map(x=>x.variantId))];
+    const [warehouses,variants]=await Promise.all([
+      warehouseIds.length?this.prisma.warehouse.findMany({where:{storeId,id:{in:warehouseIds}},select:{id:true,name:true,code:true}}):[],
+      variantIds.length?this.prisma.variant.findMany({where:{id:{in:variantIds},product:{storeId}},select:{id:true,sku:true,title:true,product:{select:{title:true}}}}):[]
+    ]);
+    const wm=new Map(warehouses.map(x=>[x.id,x])),vm=new Map(variants.map(x=>[x.id,x]));
+    return {
+      items:items.map(x=>({...x,warehouse:wm.get(x.warehouseId)||null,variant:vm.get(x.variantId)||null})),
+      total,page,limit,pages:Math.max(1,Math.ceil(total/limit))
+    };
+  }
+
   async products(tenantId: string, storeId: string, q?: string) {
     await this.assertStore(tenantId, storeId);
     const rows=await this.prisma.product.findMany({
