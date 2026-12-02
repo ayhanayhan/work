@@ -6,10 +6,17 @@ const Iyzipay:any=require('iyzipay');
 @Injectable()
 export class BillingService{
   constructor(private prisma:PrismaService){}
+  private async assertPaymentChannelEnabled(kind:'plan'|'theme'){
+    const settings:any=await this.prisma.platformSetting.findUnique({where:{key:'iyzico_platform_payment'}});
+    const value:any=settings?.value&&typeof settings.value==='object'?settings.value:{};
+    if(kind==='plan'&&value.planCheckoutEnabled===false)throw new BadRequestException('Paket ödemeleri geçici olarak kapalı.');
+    if(kind==='theme'&&value.themeCheckoutEnabled===false)throw new BadRequestException('Tema ödemeleri geçici olarak kapalı.');
+  }
   private client(){const apiKey=String(process.env.IYZICO_API_KEY||'');const secretKey=String(process.env.IYZICO_SECRET_KEY||'');if(!apiKey||!secretKey)throw new BadRequestException('iyzico henüz yapılandırılmadı. IYZICO_API_KEY ve IYZICO_SECRET_KEY gerekli.');return new Iyzipay({apiKey,secretKey,uri:String(process.env.IYZICO_URI||'https://api.iyzipay.com')})}
   private callCreate(method:any,request:any){return new Promise<any>((resolve,reject)=>method.create(request,(err:any,result:any)=>err?reject(err):resolve(result)))}
   private callRetrieve(method:any,request:any){return new Promise<any>((resolve,reject)=>method.retrieve(request,(err:any,result:any)=>err?reject(err):resolve(result)))}
   async start(tenantId:string,userId:string,planId:string,body:any,ip:string){
+    await this.assertPaymentChannelEnabled('plan');
     const [tenant,user,plan]=await Promise.all([this.prisma.tenant.findUnique({where:{id:tenantId}}),this.prisma.user.findUnique({where:{id:userId}}),this.prisma.plan.findFirst({where:{id:planId,isActive:true}})]);if(!tenant||!user||!plan)throw new NotFoundException('Mağaza, kullanıcı veya paket bulunamadı');
     const billing=String(body?.billing||'MONTHLY').toUpperCase()==='YEARLY'?'YEARLY':'MONTHLY';const amount=Number(billing==='YEARLY'?(plan.yearlyPrice??plan.monthlyPrice):plan.monthlyPrice);if(!(amount>0))throw new BadRequestException('Bu paket için online ödeme gerekmiyor.');
     const buyer=body?.buyer||{};const identity=String(buyer.identityNumber||tenant.taxNumber||'').replace(/\D/g,'');if(![10,11].includes(identity.length))throw new BadRequestException('Ödeme için 10 haneli VKN veya 11 haneli TCKN girin.');
@@ -48,6 +55,7 @@ export class BillingService{
     return redirect(success);
   }
   async startTheme(tenantId:string,userId:string,themeId:string,body:any,ip:string){
+    await this.assertPaymentChannelEnabled('theme');
     const [tenant,user,theme,sub]=await Promise.all([
       this.prisma.tenant.findUnique({where:{id:tenantId}}),
       this.prisma.user.findUnique({where:{id:userId}}),
