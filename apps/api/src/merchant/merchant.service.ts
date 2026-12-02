@@ -381,7 +381,7 @@ export class MerchantService {
     if(title.length<2||title.length>200)throw new BadRequestException('Koleksiyon adı 2-200 karakter olmalı');
     const slug=this.slugify(String(body?.slug||title));
     if(!slug)throw new BadRequestException('Geçersiz koleksiyon adresi');
-    const mode=body?.mode==='AUTOMATED'?'AUTOMATED':'MANUAL';
+    const mode: 'AUTOMATED' | 'MANUAL' = body?.mode==='AUTOMATED'?'AUTOMATED':'MANUAL';
     const productIds=Array.from(new Set<string>((Array.isArray(body?.productIds)?body.productIds:[])
       .map((id:any)=>String(id)).filter(Boolean))).slice(0,1000);
     const rules=(Array.isArray(body?.rules)?body.rules:[]).slice(0,30).map((r:any,i:number)=>({
@@ -436,7 +436,7 @@ export class MerchantService {
       if(Array.isArray(body?.rules)||a.mode!=='AUTOMATED'){
         await tx.collectionRule.deleteMany({where:{collectionId:id}});
         if(a.mode==='AUTOMATED'&&a.rules.length)await tx.collectionRule.createMany({
-          data:a.rules.map(rule=>({collectionId:id,...rule}))
+          data:a.rules.map((rule:{field:string;operator:string;value:any;position:number})=>({collectionId:id,...rule}))
         });
       }
       await this.saveEntityTranslations(tx,storeId,'collection',id,body);
