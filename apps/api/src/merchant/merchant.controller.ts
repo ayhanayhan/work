@@ -12,6 +12,13 @@ export class MerchantController {
   constructor(private svc: MerchantService) {}
 
   @Get('reference-data') reference(@Query('country') c?: string) { return this.svc.referenceData(c); }
+  @RequirePermission('settings.read')
+  @Get('onboarding')
+  onboarding(@CurrentTenant() tenantId:string,@Query('storeId') storeId:string){return this.svc.onboarding(tenantId,storeId)}
+  @RequirePermission('settings.manage')
+  @Patch('onboarding')
+  updateOnboarding(@CurrentTenant() tenantId:string,@Body() body:any){return this.svc.updateOnboarding(tenantId,String(body?.storeId||''),body)}
+
 
   @RequirePermission('analytics.read')
   @Get('dashboard') dashboard(@CurrentTenant() t: string, @Query('storeId') s: string) { return this.svc.dashboard(t, s); }
