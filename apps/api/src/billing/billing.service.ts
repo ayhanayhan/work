@@ -50,7 +50,13 @@ export class BillingService{
       if(row.billing==='YEARLY')end.setFullYear(end.getFullYear()+1);else end.setMonth(end.getMonth()+1);
       await tx.subscription.updateMany({where:{tenantId:row.tenantId,status:{in:['ACTIVE','TRIAL']}},data:{status:'CANCELLED'}});
       await tx.subscription.create({data:{tenantId:row.tenantId,planId:row.planId,status:'ACTIVE',startsAt:now,currentPeriodStart:now,currentPeriodEnd:end}});
-      await tx.tenant.update({where:{id:row.tenantId},data:{status:'ACTIVE'}});
+      const state:any=row.tenant.settings&&typeof row.tenant.settings==='object'&&!Array.isArray(row.tenant.settings)?row.tenant.settings:{};
+      const onboarding:any=state.onboarding&&typeof state.onboarding==='object'?state.onboarding:{};
+      const isPending=onboarding.required===true&&onboarding.completed!==true;
+      await tx.tenant.update({where:{id:row.tenantId},data:{
+        status:'ACTIVE',
+        ...(isPending?{settings:{...state,onboarding:{...onboarding,required:true,completed:true,choice:'PAID',step:4,completedAt:now.toISOString(),paymentId:row.id}}}:{})
+      }});
     });
     return redirect(success);
   }
