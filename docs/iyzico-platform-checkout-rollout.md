@@ -9,7 +9,7 @@
 - Callback processing strengthened with attempt token binding, conversation ID matching and PENDING status claim to prevent duplicate grant. Same-plan renewals preserve positive remaining time.
 
 ## Must complete before production
-1. Verify Net Promoter Flow? Not applicable; verify registration -> onboarding requirement -> checkout from a clean user.
+1. Verify registration -> onboarding requirement -> checkout from a clean user.
 2. Authenticate all new Superadmin/Admin routes; test API in sandbox.
 3. Map Master `CHECKOUT_*` contract content keys to actual published legal content and display links/text plus separate acceptance records. Existing checkbox is not sufficient by itself.
 4. Activate iyzico **Subscription** on the merchant account and integrate subscription pricing-plan reference, hosted subscription checkout, card update, renew/cancel and authoritative webhook reconciliation. The current one-time Checkout Form is **not** automatic recurring billing.
