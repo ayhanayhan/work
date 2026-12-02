@@ -7,7 +7,45 @@ import * as bcrypt from 'bcryptjs';
 @Injectable()
 export class SuperAdminService {
   constructor(private prisma: PrismaService) {}
+  async iyzicoConfiguration(){
+    const key=String(process.env.IYZICO_API_KEY||'');
+    const secret=String(process.env.IYZICO_SECRET_KEY||'');
+    const uri=String(process.env.IYZICO_URI||'https://api.iyzipay.com');
+    const rawCallbackBase=String(process.env.PUBLIC_API_URL||'');
+    const callbackBase=rawCallbackBase.endsWith('/')?rawCallbackBase.slice(0,-1):rawCallbackBase;
+    const settings:any=await this.prisma.platformSetting.findUnique({where:{key:'iyzico_platform_payment'}});
+    const payment:any=settings?.value&&typeof settings.value==='object'?settings.value:{};
+    const contracts:any=await this.contractSettings();
+    const entries=Array.isArray(contracts?.contracts)?contracts.contracts:[];
+    return {
+      provider:'iyzico',
+      environment:uri.includes('sandbox')?'SANDBOX':'PRODUCTION',
+      apiKeyConfigured:Boolean(key),
+      secretKeyConfigured:Boolean(secret),
+      configured:Boolean(key&&secret),
+      callbackBaseConfigured:Boolean(callbackBase),
+      callbackBase:callbackBase||null,
+      callbackPath:'/v1/billing/iyzico/callback',
+      cardVaultEnabled:false,
+      recurringEnabled:false,
+      planCheckoutEnabled:payment.planCheckoutEnabled!==false,
+      themeCheckoutEnabled:payment.themeCheckoutEnabled!==false,
+      appCheckoutEnabled:false,
+      creditsCheckoutEnabled:false,
+      contracts:entries.filter((x:any)=>x.isActive&&Array.isArray(x.placements)&&x.placements.some((p:string)=>String(p).toLowerCase().includes('checkout'))).map((x:any)=>({key:x.key,label:x.label,contentKey:x.contentKey,placements:x.placements}))
+    };
+  }
 
+
+  async updateIyzicoConfiguration(body:any){
+    const current:any=await this.iyzicoConfiguration();
+    const value={
+      planCheckoutEnabled:typeof body?.planCheckoutEnabled==='boolean'?body.planCheckoutEnabled:current.planCheckoutEnabled,
+      themeCheckoutEnabled:typeof body?.themeCheckoutEnabled==='boolean'?body.themeCheckoutEnabled:current.themeCheckoutEnabled,
+    };
+    await this.prisma.platformSetting.upsert({where:{key:'iyzico_platform_payment'},create:{key:'iyzico_platform_payment',value},update:{value}});
+    return this.iyzicoConfiguration();
+  }
   async dashboard() {
     const [tenants, activeTenants, users, openTickets, products, orders, revenue] = await Promise.all([
       this.prisma.tenant.count(),

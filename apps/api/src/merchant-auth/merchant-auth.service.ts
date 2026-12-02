@@ -132,8 +132,8 @@ export class MerchantAuthService {
     const publicSlug = options.subdomain ? slugBase : `${slugBase}-${randomBytes(3).toString('hex')}`;
     const slug = publicSlug;
     const plan = await tx.plan.findFirst({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { monthlyPrice: 'asc' }] });
-    const trialDays = Math.max(1, Number(plan?.trialDays || 14));
-    const trialEndsAt = new Date(Date.now() + trialDays * 86400000);
+    // Trial clock starts ONLY after the merchant explicitly chooses "Start trial" in onboarding.
+    const trialEndsAt = null;
     const tenant = await tx.tenant.create({
       data: {
         name: companyName,
@@ -144,7 +144,7 @@ export class MerchantAuthService {
         status: 'TRIAL',
         trialEndsAt,
         defaultCountry: 'TR',
-        settings: { taxRate: 20, pricesIncludeTax: options.pricesIncludeTax !== false, showStock: true, allowGuestCheckout: true, onboarding: { sector: options.sector || null, source: 'ticarti-landing' } },
+        settings: { taxRate: 20, pricesIncludeTax: options.pricesIncludeTax !== false, showStock: true, allowGuestCheckout: true, onboarding: { required: true, completed: false, step: 0, steps: {}, choice: null, sector: options.sector || null, source: 'ticarti-landing', registeredAt: new Date().toISOString() } },
       },
     });
     await tx.membership.create({ data: { userId, tenantId: tenant.id, role: 'OWNER' } });

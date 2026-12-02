@@ -137,6 +137,97 @@ export class MerchantService {
   }
 
 
+
+  private onboardState(settings: any) {
+    const raw: any = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
+    const onboard: any = raw.onboarding && typeof raw.onboarding === 'object' ? raw.onboarding : {};
+    // Legacy stores have no mandatory wizard flag: never lock existing merchants out.
+    return { settings: raw, onboarding: onboard };
+  }
+
+  async onboarding(tenantId: string, storeId: string) {
+    const tenant = await this.assertStore(tenantId, storeId);
+    const { onboarding } = this.onboardState(tenant.settings);
+    return {
+      required: onboarding.required === true,
+      completed: onboarding.completed === true,
+      step: Math.max(0, Math.min(4, Number(onboarding.step || 0))),
+      steps: onboarding.steps || {},
+      choice: onboarding.choice || null,
+      completedAt: onboarding.completedAt || null,
+      trialStartedAt: onboarding.trialStartedAt || null
+    };
+  }
+
+  async updateOnboarding(tenantId: string, storeId: string, body: any) {
+    const tenant = await this.assertStore(tenantId, storeId);
+    const state = this.onboardState(tenant.settings);
+    const existing = state.onboarding;
+    if (existing.required !== true || existing.completed === true) return this.onboarding(tenantId, storeId);
+    const next: any = { ...existing, required: true, completed: false, steps: { ...(existing.steps || {}) } };
+    const allowed = ['general', 'branding', 'theme', 'demoProducts'];
+    if (body?.step) {
+      const key = String(body.step);
+      const index = allowed.indexOf(key);
+      if (index < 0 || !['completed', 'skipped'].includes(body.status)) throw new BadRequestException('Geçersiz kurulum adımı');
+      if (index < 2 && body.status !== 'completed') throw new BadRequestException('Zorunlu kurulum adımı atlanamaz');
+      next.steps[key] = body.status;
+      next.step = index + 1;
+      next.updatedAt = new Date().toISOString();
+    }
+    if (body?.choice === 'PAYMENT') {
+      if (!next.steps.general || !next.steps.branding || !next.steps.theme || !next.steps.demoProducts) throw new BadRequestException('Önce kurulum adımlarını tamamlayın');
+      next.choice = 'PAYMENT_PENDING';
+      next.step = 4;
+    } else if (body?.choice === 'START_TRIAL') {
+      if (!next.steps.general || !next.steps.branding || !next.steps.theme || !next.steps.demoProducts) throw new BadRequestException('Önce kurulum adımlarını tamamlayın');
+      const now = new Date();
+      const sub = await this.prisma.subscription.findFirst({ where: { tenantId, status: { in: ['TRIAL','ACTIVE'] } }, include: { plan: true }, orderBy: { createdAt: 'desc' } });
+      if (sub?.status === 'ACTIVE') throw new BadRequestException('Ücretli abonelik zaten aktif');
+      if (tenant.trialEndsAt || sub?.trialEndsAt) throw new BadRequestException('Deneme süresi zaten başlatılmış');
+      if (!sub) throw new BadRequestException('Deneme paketi bulunamadı');
+      const days = Math.max(1, Number(sub.plan.trialDays || 14));
+      const endsAt = new Date(now.getTime() + days * 86400000);
+      next.choice = 'START_TRIAL'; next.completed = true; next.step = 4;
+      next.completedAt = now.toISOString(); next.trialStartedAt = now.toISOString();
+      await this.prisma.$transaction(async tx => {
+        const claimed = await tx.tenant.updateMany({ where: { id: tenantId, trialEndsAt: null }, data: { trialEndsAt: endsAt, settings: { ...state.settings, onboarding: next } } });
+        if (!claimed.count) throw new BadRequestException('Deneme süresi zaten başlatılmış');
+        await tx.subscription.update({ where: { id: sub.id }, data: { status: 'TRIAL', startsAt: now, trialEndsAt: endsAt } });
+      });
+      return this.onboarding(tenantId, storeId);
+    } else if (body?.complete === true) {
+      throw new BadRequestException('Kurulum yalnızca deneme başlatılarak veya doğrulanmış ödeme ile tamamlanabilir');
+    }
+    await this.prisma.tenant.update({ where: { id: tenantId }, data: { settings: { ...state.settings, onboarding: next } } });
+    return this.onboarding(tenantId, storeId);
+  }
+
+  async onboardingDemoProducts(tenantId:string,storeId:string){
+    const tenant=await this.assertStore(tenantId,storeId);
+    const {onboarding}=this.onboardState(tenant.settings);
+    if(onboarding.required!==true||onboarding.completed===true)throw new BadRequestException('Demo ürün yükleme yalnızca kurulum sırasında yapılabilir');
+    if(onboarding.steps?.general!=='completed'||onboarding.steps?.branding!=='completed')throw new BadRequestException('Önce mağaza bilgilerini tamamlayın');
+    const rows=[
+      {title:'Örnek Tişört',price:349},
+      {title:'Örnek Sweatshirt',price:699},
+      {title:'Örnek Çanta',price:449},
+      {title:'Örnek Ayakkabı',price:899},
+      {title:'Örnek Şapka',price:239},
+      {title:'Örnek Aksesuar',price:199}
+    ];
+    let created=0;
+    for(let i=0;i<rows.length;i++){
+      const item=rows[i],slug='ticarti-demo-'+String(i+1).padStart(2,'0');
+      const existing=await this.prisma.product.findUnique({where:{storeId_slug:{storeId,slug}},select:{id:true}});
+      if(existing)continue;
+      await this.prisma.product.create({data:{storeId,title:item.title,slug,status:'DRAFT',description:'Bu bir örnek üründür. Yayınlamadan önce ürün bilgilerini düzenleyin.',metadata:{ticartiDemo:true},variants:{create:[{title:'Standart',sku:'DEMO-'+String(i+1).padStart(3,'0'),price:item.price}]}}});
+      created++;
+    }
+    await this.updateOnboarding(tenantId,storeId,{step:'demoProducts',status:'completed'});
+    return {created,total:rows.length,status:'completed'};
+  }
+
   async createStoreForUser(currentTenantId:string,userId:string,body:any){
     await this.assertStore(currentTenantId,currentTenantId);
     const name=String(body?.name||'').trim();
@@ -160,9 +251,16 @@ export class MerchantService {
   }
 
   async updateStore(tenantId: string, storeId: string, body: any) {
-    await this.assertStore(tenantId, storeId);
+    const current = await this.assertStore(tenantId, storeId);
     const allowed = ['name','domain','currency','locale','timezone','defaultCountry','weightUnit','dimensionUnit','activeTheme','logoUrl','faviconUrl','email','phone','companyName','taxNumber','taxOffice','addressText','seoTitle','seoDescription','maintenanceMode','settings'];
-    const data = Object.fromEntries(Object.entries(body).filter(([k]) => allowed.includes(k)));
+    const data: any = Object.fromEntries(Object.entries(body).filter(([k]) => allowed.includes(k)));
+    // Ordinary settings editors must never overwrite the authoritative wizard state.
+    if (data.settings && typeof data.settings === 'object' && !Array.isArray(data.settings)) {
+      const previous: any = current.settings && typeof current.settings === 'object' && !Array.isArray(current.settings) ? current.settings : {};
+      const merged: any = {...previous,...data.settings};
+      if (previous.onboarding && typeof previous.onboarding === 'object') merged.onboarding = previous.onboarding;
+      data.settings = merged;
+    }
     const updated=await this.prisma.tenant.update({ where: { id: storeId }, data });
     await this.cache.delPattern('public:site:*'); await this.cache.purgeTenant(tenantId);
     return updated;

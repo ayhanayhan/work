@@ -7,6 +7,8 @@ import { SuperAdminService } from './superadmin.service';
 export class SuperAdminController {
   constructor(private svc: SuperAdminService) {}
   @Get('dashboard') dashboard() { return this.svc.dashboard(); }
+  @Get('billing/iyzico/config') iyzicoConfig(){ return this.svc.iyzicoConfiguration(); }
+  @Patch('billing/iyzico/config') updateIyzicoConfig(@Body() b:any){return this.svc.updateIyzicoConfiguration(b)}
   @Get('tenants') tenants(@Query('q') q?: string) { return this.svc.tenants(q); }
   @Get('tenants/:id') tenant(@Param('id') id: string) { return this.svc.tenant(id); }
   @Patch('tenants/:id') updateTenant(@Param('id') id: string, @Body() b: any) { return this.svc.updateTenant(id, b); }
