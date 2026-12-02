@@ -15,6 +15,7 @@ import { type MenuConfig } from './types';
 
 export const MENU_SIDEBAR: MenuConfig = [
   { title: 'Kontrol Paneli', i18nKey: 'navigation.dashboard', icon: LayoutGrid, path: '/dashboard' },
+  { title: 'Mağazalar', icon: Boxes, path: '/stores' },
   {
     title: 'Paketler', icon: Boxes, children: [
       { title: 'Tüm Paketler', path: '/products' },
