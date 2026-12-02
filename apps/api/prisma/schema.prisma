@@ -271,6 +271,7 @@ model User {
 }
 
 model Tenant {
+  collections              Collection[]
   id                       String                  @id @default(uuid())
   name                     String
   slug                     String                  @unique
@@ -420,6 +421,7 @@ model Category {
 }
 
 model Product {
+  collectionProducts CollectionProduct[]
   id               String            @id @default(uuid())
   storeId          String
   brandId          String?
@@ -1174,7 +1176,31 @@ model PlanPayment {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
+  couponCode        String?
+  discountTotal     Decimal   @default(0) @db.Decimal(12, 2)
+  subtotal          Decimal?  @db.Decimal(12, 2)
+
   @@index([tenantId, status, createdAt])
+}
+
+model BillingInvoice {
+  id                String    @id
+  tenantId          String
+  planPaymentId     String    @unique
+  invoiceNumber     String    @unique
+  subtotal          Decimal   @db.Decimal(12, 2)
+  discountTotal     Decimal   @default(0) @db.Decimal(12, 2)
+  total             Decimal   @db.Decimal(12, 2)
+  currency          String    @default("TRY")
+  status            String    @default("ISSUED")
+  providerPaymentId String?
+  paidAt            DateTime?
+  billingInfo       Json?
+  issuedAt          DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime
+
+  @@index([tenantId, status, issuedAt])
 }
 
 model AppDefinition {
@@ -2116,4 +2142,80 @@ model ContactInquiry {
 
   @@index([status, createdAt])
   @@index([email])
+}
+
+enum CollectionMode {
+  MANUAL
+  AUTOMATED
+}
+
+model Collection {
+  id          String              @id @default(uuid())
+  storeId     String
+  title       String
+  slug        String
+  description String?
+  mode        CollectionMode      @default(MANUAL)
+  isActive    Boolean             @default(true)
+  sortOrder   Int                 @default(0)
+  store       Tenant              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  products    CollectionProduct[]
+  rules       CollectionRule[]
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@unique([storeId, slug])
+  @@index([storeId, isActive, sortOrder])
+}
+
+model CollectionProduct {
+  collectionId String
+  productId    String
+  position     Int        @default(0)
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, productId])
+  @@index([productId])
+}
+
+model CollectionRule {
+  id           String     @id @default(uuid())
+  collectionId String
+  field        String
+  operator     String
+  value        Json
+  position     Int        @default(0)
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@index([collectionId, position])
+}
+
+model InventoryLedgerEntry {
+  id               String   @id @default(uuid())
+  storeId          String
+  warehouseId      String
+  variantId        String
+  movementType     String
+  deltaOnHand      Int      @default(0)
+  deltaReserved    Int      @default(0)
+  deltaCommitted   Int      @default(0)
+  deltaIncoming    Int      @default(0)
+  deltaDamaged     Int      @default(0)
+  balanceOnHand    Int
+  balanceReserved  Int
+  balanceCommitted Int
+  balanceIncoming  Int
+  balanceDamaged   Int
+  referenceType    String?
+  referenceId      String?
+  actorId          String?
+  reason           String?
+  metadata         Json?
+  createdAt        DateTime @default(now())
+
+  @@index([storeId, createdAt])
+  @@index([warehouseId, variantId, createdAt])
+  @@index([referenceType, referenceId])
+  @@index([movementType, createdAt])
 }
