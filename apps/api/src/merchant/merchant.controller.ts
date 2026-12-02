@@ -19,6 +19,26 @@ export class MerchantController {
   @RequirePermission('orders.read')
   @Get('commerce/orders')
   commerceOrders(@CurrentTenant() tenantId:string,@Query() query:any){return this.svc.commerceOrders(tenantId,query)}
+  @RequirePermission('products.read')
+  @Get('collections')
+  collections(@CurrentTenant() t:string,@Query('storeId') storeId:string){return this.svc.collections(t,storeId)}
+
+  @RequirePermission('products.manage')
+  @Post('collections')
+  createCollection(@CurrentTenant() t:string,@Body() body:any){return this.svc.createCollection(t,body?.storeId,body)}
+
+  @RequirePermission('products.manage')
+  @Patch('collections/:id')
+  updateCollection(@CurrentTenant() t:string,@Param('id') id:string,@Body() body:any){return this.svc.updateCollection(t,body?.storeId,id,body)}
+
+  @RequirePermission('products.manage')
+  @Delete('collections/:id')
+  deleteCollection(@CurrentTenant() t:string,@Param('id') id:string,@Query('storeId') storeId:string){return this.svc.deleteCollection(t,storeId,id)}
+
+  @RequirePermission('inventory.read')
+  @Get('inventory-ledger')
+  inventoryLedger(@CurrentTenant() t:string,@Query('storeId') storeId:string,@Query() query:any){return this.svc.inventoryLedger(t,storeId,query)}
+
 
 
   @RequirePermission('analytics.read')
