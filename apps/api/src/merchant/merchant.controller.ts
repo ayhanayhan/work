@@ -11,6 +11,14 @@ import { MerchantService } from './merchant.service';
 export class MerchantController {
   constructor(private svc: MerchantService) {}
 
+  @RequirePermission('products.read')
+  @Get('commerce/products')
+  commerceProducts(@CurrentTenant() tenantId:string,@Query() query:any){return this.svc.commerceProducts(tenantId,query)}
+
+  @RequirePermission('orders.read')
+  @Get('commerce/orders')
+  commerceOrders(@CurrentTenant() tenantId:string,@Query() query:any){return this.svc.commerceOrders(tenantId,query)}
+
   @Get('reference-data') reference(@Query('country') c?: string) { return this.svc.referenceData(c); }
 
   @RequirePermission('analytics.read')
