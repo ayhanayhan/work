@@ -52,7 +52,7 @@ export class BillingService{
       await tx.subscription.create({data:{tenantId:row.tenantId,planId:row.planId,status:'ACTIVE',startsAt:now,currentPeriodStart:now,currentPeriodEnd:end}});
       const state:any=row.tenant.settings&&typeof row.tenant.settings==='object'&&!Array.isArray(row.tenant.settings)?row.tenant.settings:{};
       const onboarding:any=state.onboarding&&typeof state.onboarding==='object'?state.onboarding:{};
-      const isPending=onboarding.required===true&&onboarding.completed!==true;
+      const isPending=onboarding.required===true&&onboarding.completed!==true&&onboarding.choice==='PAYMENT_PENDING';
       await tx.tenant.update({where:{id:row.tenantId},data:{
         status:'ACTIVE',
         ...(isPending?{settings:{...state,onboarding:{...onboarding,required:true,completed:true,choice:'PAID',step:4,completedAt:now.toISOString(),paymentId:row.id}}}:{})
