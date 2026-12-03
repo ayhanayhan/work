@@ -4,5 +4,7 @@ import { SuperAdminAuthGuard } from '../superadmin-auth/superadmin-auth.guard';
 import { TenantGuard } from '../common/tenant.guard';
 import { SupportController } from './support.controller';
 import { SupportService } from './support.service';
-@Module({ controllers: [SupportController], providers: [SupportService, MerchantAuthGuard, SuperAdminAuthGuard, TenantGuard] })
+import { LiveSupportSettingsService } from './live-support-settings.service';
+import { LiveSupportSettingsController } from './live-support-settings.controller';
+@Module({ controllers: [SupportController, LiveSupportSettingsController], providers: [SupportService, LiveSupportSettingsService, MerchantAuthGuard, SuperAdminAuthGuard, TenantGuard] })
 export class SupportModule {}
