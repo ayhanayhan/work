@@ -29,5 +29,6 @@ export default function AdminLoginBridge(){
       window.location.replace(CENTRAL_LOGIN+'/?returnTo='+encodeURIComponent(window.location.origin+'/admin'));
     }catch(e:any){setError(e?.message||adminText('auth.loginFailed'));}
   })()},[router]);
+  if(!error)return null;
   return <div className="commerce-auth-screen"><div className="commerce-auth-card card"><div className="card-body commerce-auth-body"><h3>{adminText('final.admin.115')}</h3><p className="text-muted">{error||'Güvenli oturum hazırlanıyor…'}</p>{error&&<a className="btn btn-primary w-100" href={CENTRAL_LOGIN}>{adminText('final.admin.116')}</a>}</div></div></div>;
 }
