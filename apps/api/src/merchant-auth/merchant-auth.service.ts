@@ -434,6 +434,12 @@ export class MerchantAuthService {
     return base;
   }
 
+  async updateProfile(refreshToken: string, req: any, name: string) {
+    const profile = await this.browserSession(refreshToken, req, false);
+    const user = await this.prisma.user.update({ where: { id: profile.user.id }, data: { name }, select: { id: true, name: true, email: true } });
+    return { user };
+  }
+
   async logout(refreshToken: string) {
     const hash = this.tokenHash(refreshToken);
     await this.prisma.merchantSession.updateMany({

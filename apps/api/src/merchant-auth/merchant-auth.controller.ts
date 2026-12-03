@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Patch, Body, Controller, ForbiddenException, Get, HttpCode, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { MerchantAuthService } from './merchant-auth.service';
 import {
   MerchantForgotPasswordDto,
@@ -85,6 +85,15 @@ export class MerchantAuthController {
     const token = this.readCookie(req, this.cookieName());
     if (!token) throw new UnauthorizedException('Session required');
     return this.auth.browserSession(token, req, false);
+  }
+
+  @Patch('profile')
+  async updateProfile(@Body('name') name: unknown, @Req() req: any, @Res({ passthrough: true }) res: any) {
+    this.assertClient(req); this.noStore(res);
+    const token = this.readCookie(req, this.cookieName());
+    if (!token) throw new UnauthorizedException('Session required');
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 120) throw new BadRequestException('Invalid name');
+    return this.auth.updateProfile(token, req, name.trim());
   }
 
   @Post('resume') @HttpCode(200)
