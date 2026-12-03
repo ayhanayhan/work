@@ -308,7 +308,7 @@ export class SuperAdminService {
 
   async updatePlatformSettings(body:any){
     const current=await this.platformSettings();
-    const company={...current.company};for(const k of ['name','legalName','email','phone','phoneCountry','website','taxOffice','taxNumber','address','country','city','district','postalCode','timezone','logoUrl','logoDarkUrl','faviconUrl'])if(body?.company?.[k]!==undefined)company[k]=String(body.company[k]||'').trim();if(Array.isArray(body?.company?.socialLinks))company.socialLinks=body.company.socialLinks.slice(0,50).map((x:any)=>({platform:String(x.platform||'').trim(),url:String(x.url||'').trim()})).filter((x:any)=>x.platform&&x.url);
+    const company={...current.company};for(const k of ['name','legalName','email','phone','phoneCountry','website','taxOffice','taxNumber','address','country','city','district','postalCode','timezone','logoUrl','logoDarkUrl','faviconUrl','developerLogoUrl','helpLogoUrl','appsLogoUrl','academyLogoUrl'])if(body?.company?.[k]!==undefined)company[k]=String(body.company[k]||'').trim();if(Array.isArray(body?.company?.socialLinks))company.socialLinks=body.company.socialLinks.slice(0,50).map((x:any)=>({platform:String(x.platform||'').trim(),url:String(x.url||'').trim()})).filter((x:any)=>x.platform&&x.url);
     if(company.phone && !/^\+[1-9]\d{6,14}$/.test(company.phone))throw new BadRequestException('Geçersiz telefon numarası. Ülke koduyla E.164 biçimi kullanın.');
     if(company.phone?.startsWith('+90') && !/^\+90[1-9]\d{9}$/.test(company.phone))throw new BadRequestException('Türkiye telefon numarası 10 haneli olmalıdır.');
     if(company.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(company.email))throw new BadRequestException('Geçersiz e-posta adresi.');

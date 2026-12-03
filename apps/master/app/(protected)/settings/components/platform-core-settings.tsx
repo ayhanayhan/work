@@ -73,6 +73,10 @@ type PlatformCompany = {
   phoneCountry?: string;
   timezone?: string;
   logoUrl?: string;
+  developerLogoUrl?: string;
+  helpLogoUrl?: string;
+  appsLogoUrl?: string;
+  academyLogoUrl?: string;
   logoDarkUrl?: string;
   faviconUrl?: string;
   socialLinks?: Array<{ platform: string; url: string }>;
@@ -197,8 +201,8 @@ function PlatformLocationFields({company,patch,request,countries}:{company:Platf
   const [cities,setCities]=useState<GeoNode[]>([]);
   const [districts,setDistricts]=useState<GeoNode[]>([]);
   const [error,setError]=useState('');
-  const root=roots.find(x=>x.code===company.country||x.countryCode===company.country||x.name===company.country);
-  const city=cities.find(x=>x.name===company.city||x.code===company.city);
+  const root=roots.find(x=>x.code===company.country||x.countryCode===company.country||x.name===company.country||x.id===company.country);
+  const city=cities.find(x=>x.name===company.city||x.code===company.city||x.id===company.city);
   useEffect(()=>{let active=true;void request('/superadmin/geo?level=COUNTRY&root=true').then((r:any)=>{if(active)setRoots(Array.isArray(r)?r:[])}).catch(()=>{if(active)setError('Ülke verisi yüklenemedi.')});return()=>{active=false}},[request]);
   useEffect(()=>{let active=true;setCities([]);setDistricts([]);if(root)void request('/superadmin/geo?level=ADMIN1&parentId='+encodeURIComponent(root.id)).then((r:any)=>{if(active)setCities(Array.isArray(r)?r:[])}).catch(()=>{if(active)setError('Şehir verisi alınamadı.')});return()=>{active=false}},[request,root?.id]);
   useEffect(()=>{let active=true;setDistricts([]);if(city)void request('/superadmin/geo?level=ADMIN2&parentId='+encodeURIComponent(city.id)).then((r:any)=>{if(active)setDistricts(Array.isArray(r)?r:[])}).catch(()=>{if(active)setError('İlçe verisi alınamadı.')});return()=>{active=false}},[request,city?.id]);
@@ -206,9 +210,9 @@ function PlatformLocationFields({company,patch,request,countries}:{company:Platf
   return <div className="grid gap-4">
     <Field label="Açık adres"><Textarea rows={3} value={company.address||''} onChange={e=>patch({address:e.target.value})} placeholder="Cadde, sokak, bina ve daire numarası"/></Field>
     <div className="grid gap-4 md:grid-cols-2">
-      <Field label="Ülke"><Select value={countryOptions.find(x=>x.code===company.country)?.key||undefined} onValueChange={id=>{const x=countryOptions.find(y=>y.key===id);if(x)patch({country:x.code,city:'',district:''})}}><SelectTrigger><SelectValue placeholder="Ülke seçin"/></SelectTrigger><SelectContent>{countryOptions.map(x=><SelectItem key={x.key} value={x.key}>{x.label}</SelectItem>)}</SelectContent></Select></Field>
-      <Field label="İl / Şehir">{cities.length?<Select value={city?.id||undefined} onValueChange={id=>{const x=cities.find(y=>y.id===id);if(x)patch({city:x.name,district:''})}}><SelectTrigger><SelectValue placeholder="İl / şehir seçin"/></SelectTrigger><SelectContent>{cities.map(x=><SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent></Select>:<Input value={company.city||''} onChange={e=>patch({city:e.target.value,district:''})} placeholder="Şehir adı"/>}</Field>
-      <Field label="İlçe">{districts.length?<Select value={districts.find(x=>x.name===company.district)?.id||undefined} onValueChange={id=>{const x=districts.find(y=>y.id===id);if(x)patch({district:x.name})}}><SelectTrigger><SelectValue placeholder="İlçe seçin"/></SelectTrigger><SelectContent>{districts.map(x=><SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent></Select>:<Input value={company.district||''} onChange={e=>patch({district:e.target.value})} placeholder="İlçe adı"/>}</Field>
+      <Field label="Ülke"><Select value={countryOptions.find(x=>x.code===company.country||x.label===company.country||x.key===company.country)?.key||undefined} onValueChange={id=>{const x=countryOptions.find(y=>y.key===id);if(x)patch({country:x.code,city:'',district:''})}}><SelectTrigger><SelectValue placeholder="Ülke seçin"/></SelectTrigger><SelectContent>{countryOptions.map(x=><SelectItem key={x.key} value={x.key}>{x.label}</SelectItem>)}</SelectContent></Select></Field>
+      <Field label="İl / Şehir">{cities.length&&(!company.city||city)?<Select value={city?.id||undefined} onValueChange={id=>{const x=cities.find(y=>y.id===id);if(x)patch({city:x.name,district:''})}}><SelectTrigger><SelectValue placeholder="İl / şehir seçin"/></SelectTrigger><SelectContent>{cities.map(x=><SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent></Select>:<Input value={company.city||''} onChange={e=>patch({city:e.target.value,district:''})} placeholder="Şehir adı"/>}</Field>
+      <Field label="İlçe">{districts.length&&(!company.district||districts.some(x=>[x.id,x.code,x.name].includes(company.district)))?<Select value={districts.find(x=>[x.id,x.code,x.name].includes(company.district))?.id||undefined} onValueChange={id=>{const x=districts.find(y=>y.id===id);if(x)patch({district:x.name})}}><SelectTrigger><SelectValue placeholder="İlçe seçin"/></SelectTrigger><SelectContent>{districts.map(x=><SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent></Select>:<Input value={company.district||''} onChange={e=>patch({district:e.target.value})} placeholder="İlçe adı"/>}</Field>
       <Field label="Posta kodu"><Input value={company.postalCode||''} onChange={e=>patch({postalCode:e.target.value})} maxLength={12} placeholder="Posta kodu"/></Field>
     </div>
     {error?<p className="text-sm text-destructive">{error}</p>:null}
@@ -293,13 +297,16 @@ function usePlatformSettings() {
     setBusy(true);
     setMessage('');
     try {
-      const next = await request('/superadmin/platform-settings', {
+      await request('/superadmin/platform-settings', {
         method: 'PATCH',
         body: JSON.stringify(data),
       });
-      setData(next);
+      const saved = await request('/superadmin/platform-settings');
+      setData(saved);
       setMessage('Ayarlar kaydedildi.');
       window.setTimeout(() => setMessage(''), 2200);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Ayarlar kaydedilemedi.');
     } finally {
       setBusy(false);
     }
@@ -416,6 +423,12 @@ export function PlatformGeneralPage() {
     </Box>
     <Box title="Marka & Görseller" description="Logo ve favicon alanları firma bilgilerinden ayrı tutulur.">
       <div className="grid gap-5 xl:grid-cols-2"><LogoPicker label="Ana logo" value={company.logoUrl} onChange={v=>patchCompany({logoUrl:v})}/><LogoPicker label="Koyu zemin logosu" value={company.logoDarkUrl} onChange={v=>patchCompany({logoDarkUrl:v})}/></div>
+      <div className="grid gap-5 xl:grid-cols-2">
+        <LogoPicker label="Dev portalı" value={company.developerLogoUrl} onChange={v=>patchCompany({developerLogoUrl:v})}/>
+        <LogoPicker label="Yardım Merkezi" value={company.helpLogoUrl} onChange={v=>patchCompany({helpLogoUrl:v})}/>
+        <LogoPicker label="Uygulama Mağazası" value={company.appsLogoUrl} onChange={v=>patchCompany({appsLogoUrl:v})}/>
+        <LogoPicker label="Akademi" value={company.academyLogoUrl} onChange={v=>patchCompany({academyLogoUrl:v})}/>
+      </div>
       <LogoPicker label="Favicon / ikon" compact value={company.faviconUrl} onChange={v=>patchCompany({faviconUrl:v})}/>
     </Box>
   </SettingsShell>;

@@ -101,10 +101,10 @@ function ConversationForm({ subject, token, tenant }: { subject?: string; token:
 
   const label = active
     ? active.category === '__live_support_offline' ? 'Destek mesajı' : 'Canlı görüşme'
-    : live ? 'Canlı desteğe bağlan' : 'Mesaj bırak';
+    : live ? 'Temsilciyle görüş' : 'Mesaj bırak';
 
   return (
-    <section className="space-y-3 rounded-lg border p-3">
+    <section className="space-y-3 rounded-2xl border border-border/50 bg-muted/20 p-3">
       {!expanded && (live || offline || conversation) && <Button variant="outline" onClick={() => setExpanded(true)}>{!active && !live && !offline ? 'Son görüşmeyi gör' : label}</Button>}
       {expanded && conversation && (
         <div className="max-h-52 space-y-2 overflow-y-auto" role="log" aria-label="Görüşme mesajları">
@@ -121,7 +121,7 @@ function ConversationForm({ subject, token, tenant }: { subject?: string; token:
         </div>
       )}
       {expanded && (active || live || offline) && (
-        <form onSubmit={send} className="space-y-2">
+        <form onSubmit={send} className="space-y-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-300">
           <Textarea aria-label="Mesajınız" placeholder="Mesajınızı yazın" maxLength={4000}
             value={message} onChange={event => setMessage(event.target.value)} />
           <Button type="submit" disabled={pending || !message.trim()}>Gönder</Button>

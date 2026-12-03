@@ -106,7 +106,7 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
           {status === 'ready' && roots.length === 0 && <p>Yayında yardım kategorisi bulunamadı.</p>}
           {status === 'ready' && roots.length > 0 && (
             <section key={article?.id ?? child?.id ?? topic?.id ?? 'topics'}
-              aria-label="Yardım konuları" className="space-y-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
+              aria-label="Yardım konuları" className="space-y-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-300">
               {topic && (
                 <button type="button" className="text-sm font-medium text-primary hover:underline"
                   onClick={() => {
@@ -147,7 +147,7 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
                 <p className="text-sm text-muted-foreground">Bu kategoride yayınlanmış makale bulunamadı.</p>
               )}
               {article && (
-                <div className="space-y-2 rounded-xl border p-3">
+                <div className="space-y-2 rounded-2xl border border-border/50 bg-muted/20 p-4">
                   <p className="whitespace-pre-wrap break-words text-sm">{reading ? answer : introduction}</p>
                   {hasMore && (
                     <button type="button" aria-expanded={reading}
@@ -161,12 +161,13 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
             </section>
           )}
           {open && showSupport && (
-            <div className="space-y-3 border-t pt-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
+            <div className="space-y-3 border-t border-border/50 pt-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-300">
+              <h3 className="text-sm font-semibold">Daha fazla yardıma mı ihtiyacınız var?</h3>
               <LiveSupportConversation subject={article?.question ?? child?.title ?? topic?.title} />
               <div className="grid grid-cols-2 gap-2">
                 <Button asChild><Link href="/support" onClick={() => setOpen(false)}>Destek talepleri</Link></Button>
                 <Button variant="outline" asChild>
-                  <a href={phone ? 'tel:' + phone : CONTACT}>{phone || 'İletişim'}</a>
+                  <a href={phone ? 'tel:' + phone : CONTACT}>{phone ? `Ara · ${phone}` : 'İletişim'}</a>
                 </Button>
               </div>
             </div>
@@ -183,7 +184,7 @@ function TopicButton({ title, onClick }: {
 }) {
   return (
     <button type="button" onClick={onClick}
-      className="w-full break-words rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-colors hover:bg-muted">
+      className="w-full break-words rounded-xl border border-border/50 px-3 py-2.5 text-left text-sm font-medium transition-colors hover:bg-muted">
       {title}
     </button>
   );
