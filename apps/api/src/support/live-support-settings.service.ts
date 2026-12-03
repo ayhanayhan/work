@@ -16,7 +16,7 @@ export class LiveSupportSettingsService {
   async settings(){
     const [stored,general,ai,agents]=await Promise.all([this.read('live_support_settings'),this.read('general'),this.read('ai_services'),this.prisma.superAdmin.findMany({where:{isActive:true},select:{id:true,name:true,email:true}})]);
     const settings={...DEFAULT_SETTINGS,...(stored||{}),ai:{...DEFAULT_SETTINGS.ai,...(stored?.ai||{})}};
-    const models=Object.entries(ai?.services||{}).filter(([key,v]:[string,any])=>/text|chat|assistant/i.test(key)&&v?.enabled!==false&&v?.model).map(([key,v]:[string,any])=>({key,label:v.label,model:v.model}));
+    const models=Object.entries({text:{label:'Metin ve asistan',enabled:true,model:'gpt-4.1-mini',...(ai?.services?.text||{})},...(ai?.services||{})}).filter(([key,v]:[string,any])=>/^(text|chat|assistant)$/i.test(key)&&v?.enabled!==false&&v?.model).map(([key,v]:[string,any])=>({key,label:v.label,model:v.model}));
     return {settings,phone:this.text(general?.company?.phone,32),agents,models};
   }
   async saveSettings(body:any){

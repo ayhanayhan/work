@@ -12,6 +12,8 @@ export class LiveSupportConversationsController{
  @UseGuards(MerchantAuthGuard,TenantGuard)
  @Get('admin/live-support/categories/:id/articles') articles(@Param('id') id:string,@Query('locale') l='tr'){return this.svc.articles(id,l.slice(0,20));}
  @UseGuards(MerchantAuthGuard,TenantGuard)
+ @Post('admin/live-support/categories/:id/suggest') suggest(@Param('id') id:string,@Body() b:any){return this.svc.suggest(id,typeof b?.locale==='string'?b.locale.slice(0,20):'tr',b?.question);}
+ @UseGuards(MerchantAuthGuard,TenantGuard)
  @Get('admin/live-support/conversations') list(@CurrentTenant() t:string,@Req() r:any){return this.svc.merchantList(t,r.user.sub);}
  @UseGuards(MerchantAuthGuard,TenantGuard)
  @Post('admin/live-support/conversations') create(@CurrentTenant() t:string,@Req() r:any,@Body() b:any){return this.svc.create(t,r.user.sub,b);}
