@@ -354,7 +354,10 @@ export function PlatformGeneralPage() {
   const patchCompany = (patch: Partial<PlatformCompany>) => {setValidationError('');s.setData({ ...data, company: { ...company, ...patch } });};
   const defaultLocale = data.locales.find(x => x.isDefault && x.isActive)?.locale || data.locales.find(x => x.isActive)?.locale || '';
   const defaultCurrency = data.currencies.find(x => x.isDefault && x.isActive)?.code || data.currencies.find(x => x.isActive)?.code || '';
-  const selectedCountry = data.countries.find(x=>x.code===company.phoneCountry) || data.countries.find(x=>x.code==='TR') || data.countries.find(x=>x.isActive);
+  const countries = data.countries ?? COUNTRY_CATALOG.map(([code, name, phoneCode, flag], sortOrder) => ({
+    code, name, phoneCode, flag, sortOrder, isActive: true,
+  }));
+  const selectedCountry = countries.find(x=>x.code===company.phoneCountry) || countries.find(x=>x.code==='TR') || countries.find(x=>x.isActive);
   const dial = selectedCountry?.phoneCode || '+90';
   const phone = company.phone||'';
   const localPhone = phone.startsWith(dial) ? phone.slice(dial.length) : phone.replace(/^\+\d{1,3}/,'');
@@ -382,9 +385,9 @@ export function PlatformGeneralPage() {
       </div>
       <Field label="Telefon">
         <div className="flex gap-2">
-          <Select value={selectedCountry?.code||''} onValueChange={code=>{const hit=data.countries.find(x=>x.code===code);if(hit){const digits=localPhone.replace(/\D/g,'').replace(/^0+/,'');patchCompany({phoneCountry:code,phone:digits?hit.phoneCode+digits:''})}}}>
+          <Select value={selectedCountry?.code||''} onValueChange={code=>{const hit=countries.find(x=>x.code===code);if(hit){const digits=localPhone.replace(/\D/g,'').replace(/^0+/,'');patchCompany({phoneCountry:code,phone:digits?hit.phoneCode+digits:''})}}}>
             <SelectTrigger className="w-44 shrink-0"><SelectValue placeholder="Alan kodu"/></SelectTrigger>
-            <SelectContent>{data.countries.filter(x=>x.isActive).map(x=><SelectItem key={x.code} value={x.code}>{x.flag} {x.phoneCode} · {x.name}</SelectItem>)}</SelectContent>
+            <SelectContent>{countries.filter(x=>x.isActive).map(x=><SelectItem key={x.code} value={x.code}>{x.flag} {x.phoneCode} · {x.name}</SelectItem>)}</SelectContent>
           </Select>
           <Input inputMode="tel" value={localPhone} maxLength={18} placeholder="Telefon numarası" onChange={e=>{const digits=e.target.value.replace(/\D/g,'').replace(/^0+/,'');patchCompany({phoneCountry:selectedCountry?.code||'TR',phone:digits?dial+digits:''})}}/>
         </div>
@@ -392,7 +395,7 @@ export function PlatformGeneralPage() {
       </Field>
     </Box>
     <Box title="Firma Adresi" description="Ülke, il ve ilçe bilgilerini mağaza adresleri gibi ayrı ayrı tanımlayın.">
-      <PlatformLocationFields company={company} patch={patchCompany} request={request} countries={data.countries}/>
+      <PlatformLocationFields company={company} patch={patchCompany} request={request} countries={countries}/>
     </Box>
     <Box title="Sosyal Medya Hesapları" description="Ticarti'nin kurumsal sosyal medya hesapları.">
       <div className="grid gap-3">
