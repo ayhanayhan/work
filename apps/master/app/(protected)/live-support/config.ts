@@ -1,5 +1,3 @@
-export const LIVE_SUPPORT_LANGUAGES = ["tr","en","de","ar","es","ch","ru"] as const;
-export type SupportLocale = typeof LIVE_SUPPORT_LANGUAGES[number];
 export type Category = {id:string;parentId:string|null;translations:Record<string,string>;enabled:boolean;sortOrder:number;articleIds:string[];prompt:string};
 export type LiveSettings = {enabled:boolean;timezone:string;hours:{day:number;enabled:boolean;start:string;end:string}[];agentIds:string[];phoneEnabled:boolean;phoneOutsideHours:boolean;offlineEnabled:boolean;maxConcurrent:number;welcome:Record<string,string>;offline:Record<string,string>;ai:{enabled:boolean;serviceKey:string;prompt:string;maxArticles:number}};
 export const DEFAULT_SETTINGS:LiveSettings = {
