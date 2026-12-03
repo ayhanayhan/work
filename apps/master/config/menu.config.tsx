@@ -90,7 +90,6 @@ export const MENU_SIDEBAR: MenuConfig = [
   { title: 'Destek', i18nKey: 'navigation.support', icon: LifeBuoy, path: '/support' },
   { title: 'Canlı Destek', icon: LifeBuoy, children: [
     { title: 'Konuşmalar', path: '/live-support' },
-    { title: 'Destek Kategorileri', path: '/live-support/categories' },
     { title: 'Canlı Destek Ayarları', path: '/settings/live-support' },
   ] },
   { title: 'İletişim Mesajları', icon: FileText, path: '/contact' },

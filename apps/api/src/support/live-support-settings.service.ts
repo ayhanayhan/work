@@ -1,6 +1,7 @@
-import { BadRequestException, ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { DEFAULT_SETTINGS, DEMO_CATEGORIES } from './live-support-config';
+import { DEFAULT_SETTINGS, Category } from './live-support-config';
+import starter = require('../website/data/help-starter.json');
 
 @Injectable()
 export class LiveSupportSettingsService {
@@ -34,32 +35,58 @@ export class LiveSupportSettingsService {
     const value={enabled:body.enabled===true,timezone,hours:hours.map((h:any)=>({day:h.day,enabled:h.enabled===true,start:h.start,end:h.end})),agentIds,phoneEnabled:body.phoneEnabled===true,phoneOutsideHours:body.phoneOutsideHours===true,offlineEnabled:body.offlineEnabled===true,maxConcurrent,welcome:this.translations(body.welcome),offline:this.translations(body.offline),ai:{enabled:body.ai?.enabled===true,serviceKey,prompt:this.text(body.ai?.prompt,8000),maxArticles}};
     await this.write('live_support_settings',value);return this.settings();
   }
-  // Read the existing Help Center only; never create or modify its tables.
-  private async publishedArticles(){
-    type Row={id:string;slug:string;translations:Record<string,{title?:string}>};
-    const service=this.prisma as PrismaService & {control?:()=>PrismaService};
-    const db=typeof service.control==='function'?service.control():service;
-    const rows=await db.$queryRaw<Row[]>`SELECT "id", "slug", "translations" FROM "HelpArticle" WHERE "status" = 'PUBLISHED' ORDER BY "sortOrder" ASC, "updatedAt" DESC`;
-    return rows.map(r=>({id:r.id,slug:r.slug,title:r.translations?.tr?.title||r.translations?.en?.title||r.slug,translations:r.translations||{}}));
-  }
+  // The public website Help Center owns the category tree and article content.
   async categories(){
-    const stored=await this.read('live_support_categories');
-    const categories=Array.isArray(stored)?stored:DEMO_CATEGORIES;
-    try{return {categories,articles:await this.publishedArticles(),articlesAvailable:true};}
-    catch{return {categories,articles:[],articlesAvailable:false};}
-  }
-  async saveCategories(body:any){
-    if(!Array.isArray(body?.categories)||body.categories.length>200)throw new BadRequestException('Invalid categories');
-    const rows=body.categories.map((x:any,i:number)=>({id:this.text(x.id,100),parentId:x.parentId?this.text(x.parentId,100):null,translations:this.translations(x.translations),enabled:x.enabled===true,sortOrder:i,articleIds:Array.isArray(x.articleIds)?x.articleIds.map((id:any)=>this.text(id,100)).filter(Boolean).slice(0,50):[],prompt:this.text(x.prompt,8000)}));
-    if(rows.some((x:any)=>!x.id||!Object.keys(x.translations).length)||new Set(rows.map((x:any)=>x.id)).size!==rows.length||rows.some((x:any)=>x.parentId&&!rows.some((p:any)=>p.id===x.parentId&&!p.parentId)))throw new BadRequestException('Invalid category tree');
-    const stored=await this.read('live_support_categories');
-    const previous=Array.isArray(stored)?stored:DEMO_CATEGORIES;
-    const additions=rows.flatMap((row:any)=>row.articleIds.filter((id:string)=>!previous.find((p:any)=>p.id===row.id)?.articleIds?.includes(id)));
-    if(additions.length){
-      const published=await this.publishedArticles().catch(()=>{throw new ServiceUnavailableException('Help Center is unavailable');});
-      const allowed=new Set(published.map(x=>x.id));
-      if(additions.some((id:string)=>!allowed.has(id)))throw new BadRequestException('Only published Help Center articles can be linked');
-    }
-    await this.write('live_support_categories',rows);return this.categories();
+    const categories:Category[]=[];
+    const articles:any[]=[];
+    try{
+      const service=this.prisma as PrismaService & {control?:()=>PrismaService};
+      const db=typeof service.control==='function'?service.control():service;
+      const row=await db.platformSetting.findUnique({where:{key:'marketing_help_center_v1'}});
+      const raw=row?.value as any;
+      const topics=Array.isArray(raw?.topics)?raw.topics:!row?starter:null;
+      if(!Array.isArray(topics))throw new Error('Invalid Help Center data');
+      const labels=(x:any,field:string):Record<string,string>=>{
+        const out:Record<string,string>={};
+        for(const [locale,v] of Object.entries(x.translations||{})){
+          const t=typeof v==='string'?v:(v as any)?.[field];
+          if(typeof t==='string'&&t.trim())out[locale]=t;
+        }
+        if(!out.tr&&typeof x[field]==='string')out.tr=x[field];
+        return out;
+      };
+      const seen=new Set<string>();
+      const hidden=new Set<string>();
+      const walk=(rows:any[],parentId:string|null,depth:number)=>{
+        if(depth>20)return;
+        for(const c of rows){
+          if(!c||typeof c.id!=='string'||seen.has(c.id))continue;
+          seen.add(c.id);
+          if(c.enabled===false||c.isActive===false){hidden.add(c.id);continue;}
+          const articleIds:string[]=[];
+          for(const a of Array.isArray(c.questions)?c.questions:[]){
+            if(!a||a.enabled===false||typeof a.id!=='string'||typeof a.slug!=='string'||articles.some(v=>v.id===a.id))continue;
+            const translations:Record<string,{title:string;body:string;summary:string}>={};
+            for(const [l,v] of Object.entries(a.translations||{})){
+              const t=v as any;if(!t||typeof t!=='object')continue;
+              translations[l]={title:String(t.question||t.title||a.question||''),body:String(t.answer||t.body||''),summary:String(t.summary||'')};
+            }
+            if(!translations.tr)translations.tr={title:String(a.question||''),body:String(a.answer||''),summary:''};
+            if(!Object.values(translations).some(t=>t.title&&t.body))continue;
+            articles.push({id:a.id,slug:a.slug,categoryId:c.id,title:translations.tr.title,translations});
+            articleIds.push(a.id);
+          }
+          categories.push({id:c.id,parentId:parentId|| (typeof c.parentId==='string'?c.parentId:null),translations:labels(c,'title'),enabled:true,sortOrder:Number(c.sortOrder||0),articleIds,prompt:''});
+          const children=Array.isArray(c.children)?c.children:Array.isArray(c.subcategories)?c.subcategories:[];
+          walk(children,c.id,depth+1);
+        }
+      };
+      walk(topics,null,0);
+      // Keep only nodes connected to a published root; hidden/orphan/cyclic descendants stay hidden.
+      const visible=new Set<string>();for(let pass=0;pass<=categories.length;pass++){
+        for(const c of categories)if(!hidden.has(c.id)&&(!c.parentId||visible.has(c.parentId)))visible.add(c.id);
+      }
+      return {categories:categories.filter(c=>visible.has(c.id)).sort((a,b)=>a.sortOrder-b.sortOrder),articles:articles.filter(a=>visible.has(a.categoryId)),articlesAvailable:true};
+    }catch{return {categories:[],articles:[],articlesAvailable:false};}
   }
 }

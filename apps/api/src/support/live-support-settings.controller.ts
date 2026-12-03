@@ -9,5 +9,4 @@ export class LiveSupportSettingsController {
   @Get('settings') async settings(@Req() req:any){await this.svc.authorize(req.superAdmin.sub,'settings');return this.svc.settings();}
   @Patch('settings') async saveSettings(@Req() req:any,@Body() body:any){await this.svc.authorize(req.superAdmin.sub,'settings');return this.svc.saveSettings(body);}
   @Get('categories') async categories(@Req() req:any){await this.svc.authorize(req.superAdmin.sub,'support');return this.svc.categories();}
-  @Patch('categories') async saveCategories(@Req() req:any,@Body() body:any){await this.svc.authorize(req.superAdmin.sub,'settings');return this.svc.saveCategories(body);}
 }
