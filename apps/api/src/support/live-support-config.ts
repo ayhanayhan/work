@@ -1,4 +1,4 @@
-export type LiveSettings = {enabled:boolean;timezone:string;hours:{day:number;enabled:boolean;start:string;end:string}[];agentIds:string[];phoneEnabled:boolean;phoneOutsideHours:boolean;offlineEnabled:boolean;maxConcurrent:number;welcome:Record<string,string>;offline:Record<string,string>;ai:{enabled:boolean;serviceKey:string;prompt:string;maxArticles:number}};
+export type LiveSettings = {enabled:boolean;timezone:string;hours:{day:number;enabled:boolean;start:string;end:string}[];agentIds:string[];phoneEnabled:boolean;phoneOutsideHours:boolean;offlineEnabled:boolean;maxConcurrent:number;welcome:Record<string,string>;offline:Record<string,string>;ai:{enabled:boolean;serviceKey:string;prompt:string;maxArticles:number;model:string;baseUrl:string;apiKeyRef:string;maxTokens:number}};
 export const DEFAULT_SETTINGS:LiveSettings = {
   "enabled": false,
   "timezone": "Europe/Istanbul",
@@ -73,6 +73,10 @@ export const DEFAULT_SETTINGS:LiveSettings = {
     "enabled": false,
     "serviceKey": "",
     "prompt": "Sen Ticarti destek asistanısın. Yalnızca yayınlanmış ve seçilen kategoriyle ilgili yardım merkezi makalelerine dayan. Kullanıcının yönetim paneli dilinde yanıt ver. Bilgi uydurma. Çözüm yoksa insan desteğine yönlendir.",
-    "maxArticles": 3
+    "maxArticles": 3,
+    "model": "",
+    "baseUrl": "",
+    "apiKeyRef": "",
+    "maxTokens": 1024
   }
 };

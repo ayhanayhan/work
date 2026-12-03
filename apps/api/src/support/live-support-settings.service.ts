@@ -28,10 +28,33 @@ export class LiveSupportSettingsService {
     const agentIds=Array.isArray(body.agentIds)?[...new Set<string>(body.agentIds.map(String))]:[];
     if(agentIds.some(id=>!current.agents.some(a=>a.id===id)))throw new BadRequestException('Invalid agent');
     const serviceKey=this.text(body.ai?.serviceKey,100);
-    if(body.ai?.enabled&&!current.models.some(m=>m.key===serviceKey))throw new BadRequestException('Select an active text model');
+    const model = this.text(body.ai?.model ?? current.settings.ai.model, 200);
+    const baseUrl = this.text(body.ai?.baseUrl ?? current.settings.ai.baseUrl, 500);
+    const apiKeyRef = this.text(body.ai?.apiKeyRef ?? current.settings.ai.apiKeyRef, 255);
+    const maxTokens = Number(body.ai?.maxTokens ?? current.settings.ai.maxTokens);
+    if (baseUrl) {
+      let url: URL;
+      try {
+        url = new URL(baseUrl);
+      } catch {
+        throw new BadRequestException('Geçerli bir API adresi girin.');
+      }
+      if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+        throw new BadRequestException('API adresi kimlik bilgisi içermeyen bir HTTPS adresi olmalıdır.');
+      }
+    }
+    if (apiKeyRef && !/^projects\/[a-z0-9-]+\/secrets\/[a-zA-Z0-9_-]+(?:\/versions\/(?:latest|[1-9]\d*))?$/.test(apiKeyRef)) {
+      throw new BadRequestException('Geçerli bir Secret Manager referansı girin.');
+    }
+    if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 128000) {
+      throw new BadRequestException('Yanıt token sınırı 1 ile 128000 arasında olmalıdır.');
+    }
+    if (body.ai?.enabled && !model && !current.models.some(item => item.key === serviceKey)) {
+      throw new BadRequestException('Bir model adı girin veya aktif bir metin servisi seçin.');
+    }
     const maxConcurrent=Number(body.maxConcurrent),maxArticles=Number(body.ai?.maxArticles);
     if(!Number.isInteger(maxConcurrent)||maxConcurrent<1||maxConcurrent>50||!Number.isInteger(maxArticles)||maxArticles<1||maxArticles>10)throw new BadRequestException('Invalid limits');
-    const value={enabled:body.enabled===true,timezone,hours:hours.map((h:any)=>({day:h.day,enabled:h.enabled===true,start:h.start,end:h.end})),agentIds,phoneEnabled:body.phoneEnabled===true,phoneOutsideHours:body.phoneOutsideHours===true,offlineEnabled:body.offlineEnabled===true,maxConcurrent,welcome:this.translations(body.welcome),offline:this.translations(body.offline),ai:{enabled:body.ai?.enabled===true,serviceKey,prompt:this.text(body.ai?.prompt,8000),maxArticles}};
+    const value={enabled:body.enabled===true,timezone,hours:hours.map((h:any)=>({day:h.day,enabled:h.enabled===true,start:h.start,end:h.end})),agentIds,phoneEnabled:body.phoneEnabled===true,phoneOutsideHours:body.phoneOutsideHours===true,offlineEnabled:body.offlineEnabled===true,maxConcurrent,welcome:this.translations(body.welcome),offline:this.translations(body.offline),ai:{enabled:body.ai?.enabled===true,serviceKey,prompt:this.text(body.ai?.prompt,8000),maxArticles,model,baseUrl,apiKeyRef,maxTokens}};
     await this.write('live_support_settings',value);return this.settings();
   }
   async publicPhone() {

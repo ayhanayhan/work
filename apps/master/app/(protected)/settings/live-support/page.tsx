@@ -21,5 +21,44 @@ export default function Page(){
  <Card><CardHeader><CardHeading>Çalışma saatleri</CardHeading></CardHeader><CardContent className="grid gap-4"><label><input type="checkbox" checked={data.enabled} onChange={e=>patch({enabled:e.target.checked})}/> Canlı destek aktif</label><label>Saat dilimi<Input value={data.timezone} onChange={e=>patch({timezone:e.target.value})}/></label>{data.hours.map((h,i)=><div key={h.day} className="flex gap-3 items-center"><label className="w-32"><input type="checkbox" checked={h.enabled} onChange={e=>patch({hours:data.hours.map((r,j)=>j===i?{...r,enabled:e.target.checked}:r)})}/> {days[h.day]}</label>{(['start','end'] as const).map(k=><Input key={k} type="time" value={h[k]} onChange={e=>patch({hours:data.hours.map((r,j)=>j===i?{...r,[k]:e.target.value}:r)})}/>)}</div>)}</CardContent></Card>
  <Card><CardHeader><CardHeading>Destek ekibi ve kanallar</CardHeading></CardHeader><CardContent className="grid gap-3">{agents.map(a=><label key={a.id}><input type="checkbox" checked={data.agentIds.includes(a.id)} onChange={e=>patch({agentIds:e.target.checked?[...data.agentIds,a.id]:data.agentIds.filter(id=>id!==a.id)})}/> {a.name||a.email}</label>)}<label>Eş zamanlı görüşme sınırı<Input type="number" min={1} max={50} value={data.maxConcurrent} onChange={e=>patch({maxConcurrent:Number(e.target.value)})}/></label><label><input type="checkbox" checked={data.offlineEnabled} onChange={e=>patch({offlineEnabled:e.target.checked})}/> Destek mesajı bırakma</label><label><input type="checkbox" checked={data.phoneEnabled} onChange={e=>patch({phoneEnabled:e.target.checked})}/> Telefon desteği — {phone||'Numara tanımlanmamış'}</label><a href="/settings/general" className="text-primary">Telefon numarasını Genel Ayarlar'da düzenle</a><label><input type="checkbox" checked={data.phoneOutsideHours} onChange={e=>patch({phoneOutsideHours:e.target.checked})}/> Mesai dışında telefonu göster</label></CardContent></Card>
  <Card><CardHeader><CardHeading>Çok dilli mesajlar</CardHeading></CardHeader><CardContent className="grid gap-3"><select className="border rounded p-2 bg-background" value={lang} onChange={e=>setLang(e.target.value)}>{locales.map(l=><option key={l.locale} value={l.locale}>{l.label}</option>)}</select><label>Karşılama mesajı<Textarea value={data.welcome[lang]||''} onChange={e=>patch({welcome:{...data.welcome,[lang]:e.target.value}})}/></label><label>Mesai dışı mesajı<Textarea value={data.offline[lang]||''} onChange={e=>patch({offline:{...data.offline,[lang]:e.target.value}})}/></label></CardContent></Card>
- <Card><CardHeader><CardHeading>Yapay Zeka</CardHeading></CardHeader><CardContent className="grid gap-3"><label><input type="checkbox" checked={data.ai.enabled} onChange={e=>patch({ai:{...data.ai,enabled:e.target.checked}})}/> AI desteği aktif</label><label>Master AI servisi<select className="block w-full border rounded p-2 bg-background" value={data.ai.serviceKey} onChange={e=>patch({ai:{...data.ai,serviceKey:e.target.value}})}><option value="">Model seçin</option>{models.map(m=><option key={m.key} value={m.key}>{m.label} — {m.model}</option>)}</select></label><label>Genel sistem promptu<Textarea rows={7} value={data.ai.prompt} onChange={e=>patch({ai:{...data.ai,prompt:e.target.value}})}/></label><label>Makale sınırı<Input type="number" min={1} max={10} value={data.ai.maxArticles} onChange={e=>patch({ai:{...data.ai,maxArticles:Number(e.target.value)}})}/></label><p className="text-sm text-muted-foreground">Yanıt dili mağaza yönetim dilinden alınır. Yalnızca yayınlanmış makaleler kullanılabilir.</p></CardContent></Card></Container>;
+ <Card>
+   <CardHeader><CardHeading>Yapay Zeka</CardHeading></CardHeader>
+   <CardContent className="grid gap-4">
+     <label><input type="checkbox" checked={data.ai.enabled}
+       onChange={event => patch({ ai: { ...data.ai, enabled: event.target.checked } })}/> AI desteği aktif</label>
+     <label className="grid gap-2">Master AI servisi
+       <select className="w-full rounded border bg-background p-2" value={data.ai.serviceKey}
+         onChange={event => patch({ ai: { ...data.ai, serviceKey: event.target.value } })}>
+         <option value="">Özel model kullan</option>
+         {models.map(model => <option key={model.key} value={model.key}>{model.label} — {model.model}</option>)}
+       </select>
+     </label>
+     <div className="grid gap-4 md:grid-cols-2">
+       <label className="grid gap-2">Model adı
+         <Input value={data.ai.model ?? ''} placeholder={models.find(model => model.key === data.ai.serviceKey)?.model}
+           onChange={event => patch({ ai: { ...data.ai, model: event.target.value } })}/>
+       </label>
+       <label className="grid gap-2">Yanıt token sınırı
+         <Input type="number" min={1} max={128000} value={data.ai.maxTokens ?? 1024}
+           onChange={event => patch({ ai: { ...data.ai, maxTokens: Number(event.target.value) } })}/>
+       </label>
+       <label className="grid gap-2">API adresi
+         <Input type="url" value={data.ai.baseUrl ?? ''}
+           onChange={event => patch({ ai: { ...data.ai, baseUrl: event.target.value } })}/>
+       </label>
+       <label className="grid gap-2">API anahtarı referansı (Secret Manager)
+         <Input value={data.ai.apiKeyRef ?? ''} placeholder="projects/wedidit-64fae/secrets/ticarti-live-support-api-key"
+           onChange={event => patch({ ai: { ...data.ai, apiKeyRef: event.target.value } })}/>
+       </label>
+     </div>
+     <label className="grid gap-2">Genel sistem promptu
+       <Textarea rows={7} value={data.ai.prompt}
+         onChange={event => patch({ ai: { ...data.ai, prompt: event.target.value } })}/>
+     </label>
+     <label className="grid gap-2">Makale sınırı
+       <Input type="number" min={1} max={10} value={data.ai.maxArticles}
+         onChange={event => patch({ ai: { ...data.ai, maxArticles: Number(event.target.value) } })}/>
+     </label>
+   </CardContent>
+ </Card></Container>;
 }

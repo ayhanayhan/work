@@ -93,56 +93,72 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
           )}
           {status === 'ready' && roots.length === 0 && <p>Yayında yardım kategorisi bulunamadı.</p>}
           {status === 'ready' && roots.length > 0 && (
-            <label className="grid gap-1 text-sm">
-              Kategori
-              <select className="rounded-md border bg-background p-2" value={topicId}
-                onChange={event => selectTopic(event.target.value)}>
-                <option value="">Kategori seçin</option>
-                {roots.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-              </select>
-            </label>
+            <section aria-labelledby="help-topics" className="space-y-3">
+              <h2 id="help-topics" className="text-base font-semibold">Size nasıl yardımcı olabiliriz?</h2>
+              <div className="grid grid-cols-2 gap-2">
+                {roots.map(item => (
+                  <TopicButton key={item.id} title={item.title} selected={topicId === item.id}
+                    onClick={() => selectTopic(topicId === item.id ? '' : item.id)} />
+                ))}
+              </div>
+            </section>
           )}
-          {status === 'ready' && children.length > 0 && (
-            <label className="grid gap-1 text-sm">
-              Alt kategori
-              <select className="rounded-md border bg-background p-2" value={childId}
-                onChange={event => {
-                  setChildId(event.target.value);
-                  setArticleId('');
-                }}>
-                <option value="">{topic?.questions.length ? 'Kategoriye ait makaleler' : 'Alt kategori seçin'}</option>
-                {children.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-              </select>
-            </label>
-          )}
-          {status === 'ready' && articles.length > 0 && (
-            <label className="grid gap-1 text-sm">
-              Makale
-              <select className="rounded-md border bg-background p-2" value={articleId}
-                onChange={event => setArticleId(event.target.value)}>
-                <option value="">Makale seçin</option>
-                {articles.map(item => <option key={item.id} value={item.id}>{item.question}</option>)}
-              </select>
-            </label>
-          )}
-          {status === 'ready' && (child || (topic && children.length === 0)) && articles.length === 0 && (
-            <p>Bu kategoride yayınlanmış makale bulunamadı.</p>
-          )}
-          {status === 'ready' && article && (
-            <article className="space-y-2 rounded-lg border p-4">
-              <h3 className="text-sm font-semibold">{article.question}</h3>
-              <p className="whitespace-pre-wrap break-words text-sm">{article.answer}</p>
-            </article>
+          {status === 'ready' && topic && (
+            <section aria-label={topic.title} className="space-y-3 border-t pt-4">
+              {children.length > 0 && (
+                <div className="grid grid-cols-2 gap-2" aria-label="Alt kategoriler" role="group">
+                  {children.map(item => (
+                    <TopicButton key={item.id} title={item.title} selected={childId === item.id}
+                      onClick={() => {
+                        setChildId(childId === item.id ? '' : item.id);
+                        setArticleId('');
+                      }} />
+                  ))}
+                </div>
+              )}
+              {articles.length > 0 && (
+                <ul aria-label="Makaleler" className="divide-y overflow-hidden rounded-xl border">
+                  {articles.map(item => (
+                    <li key={item.id}>
+                      <button type="button" aria-expanded={articleId === item.id}
+                        onClick={() => setArticleId(articleId === item.id ? '' : item.id)}
+                        className="w-full break-words px-3 py-3 text-left text-sm font-medium hover:bg-muted aria-expanded:bg-muted">
+                        {item.question}
+                      </button>
+                      {articleId === item.id && (
+                        <p className="whitespace-pre-wrap break-words px-3 py-3 text-sm">{item.answer}</p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {(child || children.length === 0) && articles.length === 0 && (
+                <p className="text-sm text-muted-foreground">Bu kategoride yayınlanmış makale bulunamadı.</p>
+              )}
+            </section>
           )}
           {open && <LiveSupportConversation subject={article?.question ?? child?.title ?? topic?.title} />}
-          <div className="flex flex-wrap gap-2 border-t pt-4">
+          <div className="grid grid-cols-2 gap-2 border-t pt-4">
             <Button asChild><Link href="/support" onClick={() => setOpen(false)}>Destek talepleri</Link></Button>
             <Button variant="outline" asChild>
-              <a href={phone ? 'tel:' + phone : CONTACT}>{phone ? 'Telefonla ara' : 'İletişim'}</a>
+              <a href={phone ? 'tel:' + phone : CONTACT}>{phone || 'İletişim'}</a>
             </Button>
           </div>
         </SheetBody>
       </SheetContent>
     </Sheet>
+  );
+}
+
+function TopicButton({ title, selected, onClick }: {
+  title: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" aria-pressed={selected} onClick={onClick}
+      className="min-w-0 break-words rounded-xl border px-3 py-2.5 text-left text-sm font-medium hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary">
+      {title}
+    </button>
   );
 }
