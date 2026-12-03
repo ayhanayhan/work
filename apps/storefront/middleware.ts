@@ -119,6 +119,13 @@ export function middleware(req:NextRequest){
   }
 
   if(host===PLATFORM_DOMAIN||host===`www.${PLATFORM_DOMAIN}`){
+    // Retire the old corporate UI, including bookmarked internal URLs.
+    if(path==='/ticarti-platform'||path==='/ticarti-platform/'||
+       path==='/ticarti-platform/paketler'||path==='/ticarti-platform/paketler/'){
+      const url=new URL(path.includes('/paketler')?'/paketler':'/', 'https://ticarti.com');
+      url.search=req.nextUrl.search;
+      return NextResponse.redirect(url,308);
+    }
     // Preserve authenticated APIs, tenant creation and dynamic package checkout.
     if(path.startsWith('/api/')||path.startsWith('/__proxy-api/')||path.startsWith('/ticarti-platform'))return NextResponse.next();
     // The public pricing page is native Next.js in commerce-marketing.
