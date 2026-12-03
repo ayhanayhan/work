@@ -6,5 +6,7 @@ import { SupportController } from './support.controller';
 import { SupportService } from './support.service';
 import { LiveSupportSettingsService } from './live-support-settings.service';
 import { LiveSupportSettingsController } from './live-support-settings.controller';
-@Module({ controllers: [SupportController, LiveSupportSettingsController], providers: [SupportService, LiveSupportSettingsService, MerchantAuthGuard, SuperAdminAuthGuard, TenantGuard] })
+import { LiveSupportConversationsController } from './live-support-conversations.controller';
+import { LiveSupportConversationsService } from './live-support-conversations.service';
+@Module({ controllers: [SupportController, LiveSupportSettingsController, LiveSupportConversationsController], providers: [SupportService, LiveSupportSettingsService, LiveSupportConversationsService, MerchantAuthGuard, SuperAdminAuthGuard, TenantGuard] })
 export class SupportModule {}
