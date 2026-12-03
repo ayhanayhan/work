@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AppsDropdownMenu } from '@/partials/topbar/apps-dropdown-menu';
-import { ChatSheet } from '@/partials/topbar/chat-sheet';
+import { LiveSupport } from '@/partials/topbar/live-support';
 import { NotificationsSheet } from '@/partials/topbar/notifications-sheet';
 import { UserDropdownMenu } from '@/partials/topbar/user-dropdown-menu';
-import { Activity, Bell, LayoutGrid, Menu, MessageCircleMore, Search, ShoppingCart } from 'lucide-react';
+import { Activity, Bell, LayoutGrid, Menu, Search, ShoppingCart } from 'lucide-react';
 import { toAbsoluteUrl } from '@/lib/helpers';
 import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -67,7 +67,7 @@ export function Header() {
                 />
               )}
               <NotificationsSheet trigger={<Button variant="ghost" mode="icon" shape="circle" className="size-9 hover:bg-primary/10 hover:[&_svg]:text-primary"><Bell className="size-4.5!" /></Button>} />
-              <ChatSheet trigger={<Button variant="ghost" mode="icon" shape="circle" className="size-9 hover:bg-primary/10 hover:[&_svg]:text-primary"><MessageCircleMore className="size-4.5!" /></Button>} />
+              <LiveSupport />
               <AppsDropdownMenu trigger={<Button variant="ghost" mode="icon" shape="circle" className="size-9 hover:bg-primary/10 hover:[&_svg]:text-primary"><LayoutGrid className="size-4.5!" /></Button>} />
               <UserDropdownMenu trigger={<img className="size-9 rounded-full border-2 border-green-500 shrink-0 cursor-pointer" src={toAbsoluteUrl('/media/avatars/300-2.png')} alt="User Avatar" />} />
             </>
