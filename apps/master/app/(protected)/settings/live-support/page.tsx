@@ -10,6 +10,15 @@ import {type LiveSettings} from '../../live-support/config';
 type PlatformLocale={locale:string;label:string;isDefault:boolean};
 
 const days=['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'];
+const AI_PROVIDERS = [
+  { id: 'openai', label: 'OpenAI (ChatGPT)', baseUrl: 'https://api.openai.com/v1' },
+  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com' },
+  { id: 'anthropic', label: 'Anthropic (Claude)', baseUrl: 'https://api.anthropic.com/v1' },
+  { id: 'google', label: 'Google (Gemini)', baseUrl: 'https://generativelanguage.googleapis.com/v1beta' },
+  { id: 'xai', label: 'xAI (Grok)', baseUrl: 'https://api.x.ai/v1' },
+  { id: 'mistral', label: 'Mistral AI', baseUrl: 'https://api.mistral.ai/v1' },
+];
+
 export default function Page(){
  const {request,restoring}=useMasterSession();
  const [data,setData]=useState<LiveSettings|null>(null),[agents,setAgents]=useState<any[]>([]),[models,setModels]=useState<any[]>([]),[phone,setPhone]=useState(''),[locales,setLocales]=useState<PlatformLocale[]>([]),[lang,setLang]=useState<string>(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
@@ -26,13 +35,33 @@ export default function Page(){
    <CardContent className="grid gap-4">
      <label><input type="checkbox" checked={data.ai.enabled}
        onChange={event => patch({ ai: { ...data.ai, enabled: event.target.checked } })}/> AI desteği aktif</label>
-     <label className="grid gap-2">Master AI servisi
-       <select className="w-full rounded border bg-background p-2" value={data.ai.serviceKey}
-         onChange={event => patch({ ai: { ...data.ai, serviceKey: event.target.value } })}>
-         <option value="">Özel model kullan</option>
-         {models.map(model => <option key={model.key} value={model.key}>{model.label} — {model.model}</option>)}
+     <p className="text-sm text-muted-foreground">
+       Canlı temsilci, destek talebi ve telefon kanalları AI kapalıyken de kullanılabilir.
+     </p>
+     <label className="grid gap-2">AI sağlayıcısı
+       <select className="w-full rounded border bg-background p-2"
+         value={data.ai.provider || (data.ai.serviceKey ? 'master' : 'custom')}
+         onChange={event => {
+           const provider = event.target.value;
+           const preset = AI_PROVIDERS.find(item => item.id === provider);
+           patch({ ai: {
+             ...data.ai, provider, serviceKey: '', model: '', baseUrl: preset?.baseUrl ?? '', apiKeyRef: '',
+           } });
+         }}>
+         {AI_PROVIDERS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+         {models.length > 0 && <option value="master">Mevcut Master AI servisi</option>}
+         <option value="custom">Özel API</option>
        </select>
      </label>
+     {(data.ai.provider === 'master' || (!data.ai.provider && data.ai.serviceKey)) && (
+       <label className="grid gap-2">Master AI servisi
+         <select className="w-full rounded border bg-background p-2" value={data.ai.serviceKey}
+           onChange={event => patch({ ai: { ...data.ai, serviceKey: event.target.value } })}>
+           <option value="">Model seçin</option>
+           {models.map(model => <option key={model.key} value={model.key}>{model.label} — {model.model}</option>)}
+         </select>
+       </label>
+     )}
      <div className="grid gap-4 md:grid-cols-2">
        <label className="grid gap-2">Model adı
          <Input value={data.ai.model ?? ''} placeholder={models.find(model => model.key === data.ai.serviceKey)?.model}

@@ -28,6 +28,7 @@ export class LiveSupportSettingsService {
     const agentIds=Array.isArray(body.agentIds)?[...new Set<string>(body.agentIds.map(String))]:[];
     if(agentIds.some(id=>!current.agents.some(a=>a.id===id)))throw new BadRequestException('Invalid agent');
     const serviceKey=this.text(body.ai?.serviceKey,100);
+    const provider = this.text(body.ai?.provider ?? current.settings.ai.provider, 50);
     const model = this.text(body.ai?.model ?? current.settings.ai.model, 200);
     const baseUrl = this.text(body.ai?.baseUrl ?? current.settings.ai.baseUrl, 500);
     const apiKeyRef = this.text(body.ai?.apiKeyRef ?? current.settings.ai.apiKeyRef, 255);
@@ -54,7 +55,7 @@ export class LiveSupportSettingsService {
     }
     const maxConcurrent=Number(body.maxConcurrent),maxArticles=Number(body.ai?.maxArticles);
     if(!Number.isInteger(maxConcurrent)||maxConcurrent<1||maxConcurrent>50||!Number.isInteger(maxArticles)||maxArticles<1||maxArticles>10)throw new BadRequestException('Invalid limits');
-    const value={enabled:body.enabled===true,timezone,hours:hours.map((h:any)=>({day:h.day,enabled:h.enabled===true,start:h.start,end:h.end})),agentIds,phoneEnabled:body.phoneEnabled===true,phoneOutsideHours:body.phoneOutsideHours===true,offlineEnabled:body.offlineEnabled===true,maxConcurrent,welcome:this.translations(body.welcome),offline:this.translations(body.offline),ai:{enabled:body.ai?.enabled===true,serviceKey,prompt:this.text(body.ai?.prompt,8000),maxArticles,model,baseUrl,apiKeyRef,maxTokens}};
+    const value={enabled:body.enabled===true,timezone,hours:hours.map((h:any)=>({day:h.day,enabled:h.enabled===true,start:h.start,end:h.end})),agentIds,phoneEnabled:body.phoneEnabled===true,phoneOutsideHours:body.phoneOutsideHours===true,offlineEnabled:body.offlineEnabled===true,maxConcurrent,welcome:this.translations(body.welcome),offline:this.translations(body.offline),ai:{enabled:body.ai?.enabled===true,serviceKey,prompt:this.text(body.ai?.prompt,8000),maxArticles,provider,model,baseUrl,apiKeyRef,maxTokens}};
     await this.write('live_support_settings',value);return this.settings();
   }
   async publicPhone() {
