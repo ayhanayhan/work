@@ -79,6 +79,12 @@ const groups = [
     ],
   },
   {
+    id: 'live-support',
+    title: 'Canlı Destek',
+    description: 'Çalışma saatleri, destek ekibi, telefon ve AI ayarları.',
+    items: [['Canlı Destek Ayarları', 'Destek kanalları ve otomatik karşılama ayarlarını yönetin.', '/settings/live-support', MessageCircle]],
+  },
+  {
     id: 'ai',
     title: 'Yapay Zeka',
     description: 'TicAi ve platform genelindeki AI servislerinin merkezi model ve kullanım ayarları.',

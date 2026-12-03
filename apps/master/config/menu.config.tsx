@@ -88,6 +88,11 @@ export const MENU_SIDEBAR: MenuConfig = [
   { title: 'Raporlar', i18nKey: 'navigation.reports', icon: TrendingUp, path: '/reports' },
   { title: 'SEO', i18nKey: 'navigation.seo', icon: FileText, path: '/seo' },
   { title: 'Destek', i18nKey: 'navigation.support', icon: LifeBuoy, path: '/support' },
+  { title: 'Canlı Destek', icon: LifeBuoy, children: [
+    { title: 'Konuşmalar', path: '/live-support' },
+    { title: 'Destek Kategorileri', path: '/live-support/categories' },
+    { title: 'Canlı Destek Ayarları', path: '/settings/live-support' },
+  ] },
   { title: 'İletişim Mesajları', icon: FileText, path: '/contact' },
   {
     title: 'Uygulamalar', icon: Plug, children: [
