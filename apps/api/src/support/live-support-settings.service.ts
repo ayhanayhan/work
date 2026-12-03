@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { DEFAULT_SETTINGS, DEMO_CATEGORIES } from './live-support-config';
 
@@ -34,11 +34,32 @@ export class LiveSupportSettingsService {
     const value={enabled:body.enabled===true,timezone,hours:hours.map((h:any)=>({day:h.day,enabled:h.enabled===true,start:h.start,end:h.end})),agentIds,phoneEnabled:body.phoneEnabled===true,phoneOutsideHours:body.phoneOutsideHours===true,offlineEnabled:body.offlineEnabled===true,maxConcurrent,welcome:this.translations(body.welcome),offline:this.translations(body.offline),ai:{enabled:body.ai?.enabled===true,serviceKey,prompt:this.text(body.ai?.prompt,8000),maxArticles}};
     await this.write('live_support_settings',value);return this.settings();
   }
-  async categories(){const stored=await this.read('live_support_categories');return {categories:Array.isArray(stored)?stored:DEMO_CATEGORIES,articles:[]};}
+  // Read the existing Help Center only; never create or modify its tables.
+  private async publishedArticles(){
+    type Row={id:string;slug:string;translations:Record<string,{title?:string}>};
+    const service=this.prisma as PrismaService & {control?:()=>PrismaService};
+    const db=typeof service.control==='function'?service.control():service;
+    const rows=await db.$queryRaw<Row[]>`SELECT "id", "slug", "translations" FROM "HelpArticle" WHERE "status" = 'PUBLISHED' ORDER BY "sortOrder" ASC, "updatedAt" DESC`;
+    return rows.map(r=>({id:r.id,slug:r.slug,title:r.translations?.tr?.title||r.translations?.en?.title||r.slug,translations:r.translations||{}}));
+  }
+  async categories(){
+    const stored=await this.read('live_support_categories');
+    const categories=Array.isArray(stored)?stored:DEMO_CATEGORIES;
+    try{return {categories,articles:await this.publishedArticles(),articlesAvailable:true};}
+    catch{return {categories,articles:[],articlesAvailable:false};}
+  }
   async saveCategories(body:any){
     if(!Array.isArray(body?.categories)||body.categories.length>200)throw new BadRequestException('Invalid categories');
     const rows=body.categories.map((x:any,i:number)=>({id:this.text(x.id,100),parentId:x.parentId?this.text(x.parentId,100):null,translations:this.translations(x.translations),enabled:x.enabled===true,sortOrder:i,articleIds:Array.isArray(x.articleIds)?x.articleIds.map((id:any)=>this.text(id,100)).filter(Boolean).slice(0,50):[],prompt:this.text(x.prompt,8000)}));
     if(rows.some((x:any)=>!x.id||!Object.keys(x.translations).length)||new Set(rows.map((x:any)=>x.id)).size!==rows.length||rows.some((x:any)=>x.parentId&&!rows.some((p:any)=>p.id===x.parentId&&!p.parentId)))throw new BadRequestException('Invalid category tree');
+    const stored=await this.read('live_support_categories');
+    const previous=Array.isArray(stored)?stored:DEMO_CATEGORIES;
+    const additions=rows.flatMap((row:any)=>row.articleIds.filter((id:string)=>!previous.find((p:any)=>p.id===row.id)?.articleIds?.includes(id)));
+    if(additions.length){
+      const published=await this.publishedArticles().catch(()=>{throw new ServiceUnavailableException('Help Center is unavailable');});
+      const allowed=new Set(published.map(x=>x.id));
+      if(additions.some((id:string)=>!allowed.has(id)))throw new BadRequestException('Only published Help Center articles can be linked');
+    }
     await this.write('live_support_categories',rows);return this.categories();
   }
 }
