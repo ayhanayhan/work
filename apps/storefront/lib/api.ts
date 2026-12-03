@@ -12,7 +12,7 @@ export const STORE=runtimeStoreKey();
 export async function api(path:string,options:any={}){
   const isForm=typeof FormData!=='undefined'&&options.body instanceof FormData;
   const r=await fetch(API+path,{credentials:'include',...options,headers:{...(isForm?{}:{'content-type':'application/json'}),...(options.headers||{})}});
-  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(Array.isArray(j.message)?j.message.join(', '):j.message||'İşlem başarısız');return j;
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(Array.isArray(j.message)?j.message.join(', '):j.message||'İşlem başarısız'),{status:r.status});return j;
 }
 export function money(n:any,currency='TRY',locale?:string){return new Intl.NumberFormat(locale||undefined,{style:'currency',currency}).format(Number(n||0))}
 export function getCartToken(){if(typeof window==='undefined')return '';return localStorage.getItem('commerce-cart')||''}

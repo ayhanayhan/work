@@ -10,6 +10,7 @@ export default function QuickStoreForm(){
   const[busy,setBusy]=useState(false);const[error,setError]=useState('');const[storeName,setStoreName]=useState('');const[subdomain,setSubdomain]=useState('');const[subdomainTouched,setSubdomainTouched]=useState(false);const[availability,setAvailability]=useState<any>(null);const[checking,setChecking]=useState(false);
   const fullDomain=useMemo(()=>`${subdomain||'magazaniz'}.ticarti.com`,[subdomain]);
 
+  useEffect(()=>{const candidate=new URLSearchParams(window.location.search).get('subdomain')||'';if(/^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/.test(candidate)&&slugify(candidate)===candidate){setSubdomainTouched(true);setSubdomain(candidate)}},[]);
   useEffect(()=>{if(subdomainTouched||!storeName.trim())return;setSubdomain(slugify(storeName))},[storeName,subdomainTouched]);
   useEffect(()=>{const value=slugify(subdomain);if(value!==subdomain)setSubdomain(value);if(value.length<3){setAvailability(null);return}const timer=window.setTimeout(async()=>{setChecking(true);try{const r=await fetch(API+'/merchant-auth/subdomain-availability?subdomain='+encodeURIComponent(value),{cache:'no-store'});const j=await r.json().catch(()=>({}));setAvailability(r.ok?j:{available:false,reason:j?.message||'Kontrol edilemedi'})}catch{setAvailability({available:false,reason:'Adres şu anda kontrol edilemedi'})}finally{setChecking(false)}},350);return()=>window.clearTimeout(timer)},[subdomain]);
 
