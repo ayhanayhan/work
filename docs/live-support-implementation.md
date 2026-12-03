@@ -1,3 +1,9 @@
-# Live support staged implementation
+# Help Center and live support
 
-Draft only. Master settings and category screens and isolated settings API implemented. The settings use two PlatformSetting keys, no migration. Demo categories are defaults until saved. Help article list intentionally empty until production-compatible HelpService integration; no fabricated articles. AI service selection and prompt are configuration only, no inference. Master conversation screen expects endpoints not yet implemented. Admin chat remains unchanged. Do not deploy API from this branch: base main lacks working production storefront runtime. Before release integrate with production-aligned API source, enforce agent assignment and per-user tenant conversation isolation, implement conversations and archive, rate limits, language-aware AI retrieval and test. Existing support tickets untouched.
+The merchant support sheet reads published categories and articles from the Help Center CMS. Categories can have one optional parent. Existing categories without a parent remain top-level. The former live support category editor redirects to the Help Center CMS.
+
+The sheet displays the selected article and passes its title into a new support conversation. The configured agent team can claim queued chats in Master. When chat is closed, merchants can leave a message if enabled. The public phone number is shown according to the configured schedule. Standard support tickets are available from the same sheet.
+
+Conversations use reserved SupportTicket categories and existing message records. Merchant access is scoped to the tenant and originating user. Agent replies and closes require assignment. The selected article answer is the published CMS content.
+
+The GitHub branch has the reduced API schema. Validate these source changes against the production API workspace, and build and smoke-test the API, Admin and Master before rollout.

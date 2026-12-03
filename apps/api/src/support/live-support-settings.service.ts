@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { DEFAULT_SETTINGS, DEMO_CATEGORIES } from './live-support-config';
+import { DEFAULT_SETTINGS } from './live-support-config';
 
 @Injectable()
 export class LiveSupportSettingsService {
@@ -34,11 +34,44 @@ export class LiveSupportSettingsService {
     const value={enabled:body.enabled===true,timezone,hours:hours.map((h:any)=>({day:h.day,enabled:h.enabled===true,start:h.start,end:h.end})),agentIds,phoneEnabled:body.phoneEnabled===true,phoneOutsideHours:body.phoneOutsideHours===true,offlineEnabled:body.offlineEnabled===true,maxConcurrent,welcome:this.translations(body.welcome),offline:this.translations(body.offline),ai:{enabled:body.ai?.enabled===true,serviceKey,prompt:this.text(body.ai?.prompt,8000),maxArticles}};
     await this.write('live_support_settings',value);return this.settings();
   }
-  async categories(){const stored=await this.read('live_support_categories');return {categories:Array.isArray(stored)?stored:DEMO_CATEGORIES,articles:[]};}
-  async saveCategories(body:any){
-    if(!Array.isArray(body?.categories)||body.categories.length>200)throw new BadRequestException('Invalid categories');
-    const rows=body.categories.map((x:any,i:number)=>({id:this.text(x.id,100),parentId:x.parentId?this.text(x.parentId,100):null,translations:this.translations(x.translations),enabled:x.enabled===true,sortOrder:i,articleIds:Array.isArray(x.articleIds)?x.articleIds.map((id:any)=>this.text(id,100)).filter(Boolean).slice(0,50):[],prompt:this.text(x.prompt,8000)}));
-    if(rows.some((x:any)=>!x.id||!Object.keys(x.translations).length)||new Set(rows.map((x:any)=>x.id)).size!==rows.length||rows.some((x:any)=>x.parentId&&!rows.some((p:any)=>p.id===x.parentId&&!p.parentId)))throw new BadRequestException('Invalid category tree');
-    await this.write('live_support_categories',rows);return this.categories();
+  async publicPhone() {
+    const [stored, general] = await Promise.all([
+      this.read('live_support_settings'),
+      this.read('general'),
+    ]);
+    const settings = { ...DEFAULT_SETTINGS, ...stored } as typeof DEFAULT_SETTINGS;
+    const phone = this.text(general?.company?.phone, 32).replace(/[\s().-]/g, '');
+    if (!settings.phoneEnabled || !/^\+?[0-9]{7,15}$/.test(phone)) return { phone: '' };
+    return { phone: settings.phoneOutsideHours || this.isOpen(settings) ? phone : '' };
+  }
+
+  async availability() {
+    const stored = await this.read('live_support_settings');
+    const settings = { ...DEFAULT_SETTINGS, ...stored } as typeof DEFAULT_SETTINGS;
+    const canConnect = settings.enabled && settings.agentIds.length > 0 && this.isOpen(settings);
+    const activeAgent = canConnect && await this.prisma.superAdmin.findFirst({
+      where: { id: { in: settings.agentIds }, isActive: true },
+      select: { id: true },
+    });
+    return {
+      live: Boolean(activeAgent),
+      offline: settings.enabled && settings.offlineEnabled,
+    };
+  }
+
+  isOpen(settings: typeof DEFAULT_SETTINGS) {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: settings.timezone,
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts();
+    const day = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+      .indexOf(parts.find(part => part.type === 'weekday')?.value ?? '');
+    const time = parts.filter(part => part.type === 'hour' || part.type === 'minute')
+      .map(part => part.value).join(':');
+    const hours = settings.hours.find(item => item.day === day);
+    return Boolean(hours?.enabled && hours.start <= time && time < hours.end);
   }
 }

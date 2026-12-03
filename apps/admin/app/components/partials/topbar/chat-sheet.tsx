@@ -1,324 +1,147 @@
 'use client';
 
-import { ReactNode, useState } from 'react';
 import Link from 'next/link';
-import {
-  Calendar,
-  CheckCheck,
-  MoreVertical,
-  Settings2,
-  Shield,
-  Upload,
-  Users,
-} from 'lucide-react';
-import { toAbsoluteUrl } from '@/lib/helpers';
-import { cn } from '@/lib/utils';
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  AvatarIndicator,
-  AvatarStatus,
-} from '@/components/ui/avatar';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import {
-  Sheet,
-  SheetBody,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@/components/ui/sheet';
-import { AvatarGroup } from '../common/avatar-group';
+import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
-interface Message {
-  avatar: string;
-  text: string;
-  time: string;
-  in?: boolean;
-  out?: boolean;
-  read?: boolean;
-}
+import { LiveSupportConversation } from './live-support-conversation';
+
+type Article = { id: string; question: string; answer: string };
+type Topic = { id: string; title: string; parentId?: string | null; questions: Article[] };
+
+const API = process.env.NEXT_PUBLIC_API_URL || '/api/v1';
+const CONTACT = 'https://ticarti.com/contact';
 
 export function ChatSheet({ trigger }: { trigger: ReactNode }) {
-  const [emailInput, setEmailInput] = useState('');
+  const [open, setOpen] = useState(false);
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [topicId, setTopicId] = useState('');
+  const [childId, setChildId] = useState('');
+  const [articleId, setArticleId] = useState('');
+  const [phone, setPhone] = useState('');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
 
-  const messages: Message[] = [
-    {
-      avatar: '/media/avatars/300-5.png',
-      time: '14:04',
-      text: 'Hello! <br> Next week we are closing the project. Do You have questions?',
-      in: true,
-    },
-    {
-      avatar: '/media/avatars/300-2.png',
-      text: 'This is excellent news!',
-      time: '14:08',
-      read: true,
-      out: true,
-    },
-    {
-      avatar: '/media/avatars/300-4.png',
-      time: '14:26',
-      text: 'I have checked the features, can not wait to demo them!',
-      in: true,
-    },
-    {
-      avatar: '/media/avatars/300-1.png',
-      time: '15:09',
-      text: 'I have looked over the rollout plan, and everything seems spot on. I am ready on my end and can not wait for the user feedback.',
-      in: true,
-    },
-    {
-      avatar: '/media/avatars/300-2.png',
-      text: "Haven't seen the build yet, I'll look now.",
-      time: '15:52',
-      read: false,
-      out: true,
-    },
-    {
-      avatar: '/media/avatars/300-2.png',
-      text: 'Checking the build now',
-      time: '15:52',
-      read: false,
-      out: true,
-    },
-    {
-      avatar: '/media/avatars/300-4.png',
-      time: '17:40',
-      text: 'Tomorrow, I will send the link for the meeting',
-      in: true,
-    },
-  ];
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const options = { signal: controller.signal, cache: 'no-store' as const };
+
+    fetch(API + '/public/website/help', options)
+      .then(async response => {
+        if (!response.ok) throw new Error('Help request failed');
+        const data = await response.json();
+        if (!Array.isArray(data?.topics)) throw new Error('Missing help topics');
+        if (controller.signal.aborted) return;
+        setTopics(data.topics);
+        setStatus('ready');
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStatus('error');
+      });
+
+    fetch(API + '/public/live-support/phone', options)
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!controller.signal.aborted) {
+          setPhone(typeof data?.phone === 'string' && /^\+?[0-9]{7,15}$/.test(data.phone) ? data.phone : '');
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPhone('');
+      });
+
+    return () => controller.abort();
+  }, [open, attempt]);
+
+  const roots = topics.filter(topic => !topic.parentId);
+  const topic = roots.find(item => item.id === topicId);
+  const children = topic ? topics.filter(item => item.parentId === topic.id) : [];
+  const child = children.find(item => item.id === childId);
+  const articles = child?.questions ?? topic?.questions ?? [];
+  const article = articles.find(item => item.id === articleId);
+
+  function selectTopic(id: string) {
+    setTopicId(id);
+    setChildId('');
+    setArticleId('');
+  }
 
   return (
-    <Sheet>
+    <Sheet open={open} onOpenChange={value => {
+      if (value) {
+        setStatus('loading');
+        setPhone('');
+        selectTopic('');
+      }
+      setOpen(value);
+    }}>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
-      <SheetContent className="p-0 gap-0 sm:w-[450px] sm:max-w-none inset-5 start-auto h-auto rounded-lg p-0 sm:max-w-none [&_[data-slot=sheet-close]]:top-4.5 [&_[data-slot=sheet-close]]:end-5">
-        <SheetHeader>
-          <div className="flex items-center justify-between p-3 border-b border-border">
-            <SheetTitle>Chat</SheetTitle>
-          </div>
-          <div className="border-b border-border p-3 shadow-xs">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="w-11 h-11 rounded-full bg-accent/60 border border-border flex items-center justify-center">
-                  <img
-                    src={toAbsoluteUrl('/media/brand-logos/gitlab.svg')}
-                    className="w-7 h-7"
-                    alt=""
-                  />
-                </div>
-                <div>
-                  <Link
-                    href="#"
-                    className="text-sm font-semibold text-mono hover:text-blue-600"
-                  >
-                    HR Team
-                  </Link>
-                  <span className="text-xs italic text-muted-foreground block">
-                    Jessy is typing...
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <AvatarGroup
-                  size="size-8"
-                  group={[
-                    { path: '/media/avatars/300-4.png' },
-                    { path: '/media/avatars/300-1.png' },
-                    { path: '/media/avatars/300-2.png' },
-                    {
-                      fallback: '+10',
-                      variant: 'bg-green-500 text-white',
-                    },
-                  ]}
-                />
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" mode="icon" size="sm">
-                      <MoreVertical className="size-4!" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    className="w-44"
-                    side="bottom"
-                    align="end"
-                  >
-                    <DropdownMenuItem asChild>
-                      <Link href="/account/members/teams">
-                        <Users /> Invite Users
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuSub>
-                      <DropdownMenuSubTrigger>
-                        <Settings2 />
-                        <span>Team Settings</span>
-                      </DropdownMenuSubTrigger>
-                      <DropdownMenuPortal>
-                        <DropdownMenuSubContent className="w-44">
-                          <DropdownMenuItem asChild>
-                            <Link href="/account/members/import-members">
-                              <Shield />
-                              Find Members
-                            </Link>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem asChild>
-                            <Link href="/account/members/import-members">
-                              <Calendar /> Meetings
-                            </Link>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem asChild>
-                            <Link href="/account/members/import-members">
-                              <Shield /> Group Settings
-                            </Link>
-                          </DropdownMenuItem>
-                        </DropdownMenuSubContent>
-                      </DropdownMenuPortal>
-                    </DropdownMenuSub>
-                    <DropdownMenuItem asChild>
-                      <Link href="/account/security/privacy-settings">
-                        <Shield /> Group Settings
-                      </Link>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
+      <SheetContent className="sm:max-w-md">
+        <SheetHeader><SheetTitle>Yardım ve Destek</SheetTitle></SheetHeader>
+        <SheetBody className="scrollable-y-auto space-y-4">
+          {status === 'loading' && <p role="status">Yardım konuları yükleniyor…</p>}
+          {status === 'error' && (
+            <div className="space-y-2">
+              <p role="alert">Yardım konuları yüklenemedi.</p>
+              <Button variant="outline" onClick={() => {
+                setStatus('loading');
+                setAttempt(value => value + 1);
+              }}>Tekrar dene</Button>
             </div>
-          </div>
-        </SheetHeader>
-        <SheetBody className="scrollable-y-auto grow space-y-3.5">
-          {messages.map((message, index) =>
-            message.out ? (
-              <div
-                key={index}
-                className="flex items-end justify-end gap-3 px-5"
-              >
-                <div className="flex flex-col gap-1">
-                  <div
-                    className="bg-primary text-primary-foreground text-sm font-medium p-3 rounded-lg shadow-xs"
-                    dangerouslySetInnerHTML={{ __html: message.text }}
-                  />
-                  <div className="flex items-center justify-end gap-1">
-                    <span className="text-xs text-secondary-foreground">
-                      {message.time}
-                    </span>
-                    <CheckCheck
-                      className={cn(
-                        'w-4 h-4',
-                        message.read
-                          ? 'text-green-500'
-                          : 'text-muted-foreground',
-                      )}
-                    />
-                  </div>
-                </div>
-                <div className="relative">
-                  <Avatar className="size-9">
-                    <AvatarImage
-                      src={toAbsoluteUrl('/media/avatars//300-2.png')}
-                      alt=""
-                    />
-                    <AvatarFallback>CH</AvatarFallback>
-                    <AvatarIndicator className="-end-2 -bottom-2">
-                      <AvatarStatus variant="online" className="size-2.5" />
-                    </AvatarIndicator>
-                  </Avatar>
-                </div>
-              </div>
-            ) : message.in ? (
-              <div key={index} className="flex items-end gap-3 px-5">
-                <Avatar className="size-9">
-                  <AvatarImage src={toAbsoluteUrl(message.avatar)} alt="" />
-                  <AvatarFallback>CH</AvatarFallback>
-                </Avatar>
-                <div className="flex flex-col gap-1">
-                  <div
-                    className="bg-accent/50 text-secondary-foreground text-sm font-medium p-3 rounded-lg shadow-xs"
-                    dangerouslySetInnerHTML={{ __html: message.text }}
-                  />
-                  <span className="text-xs text-muted-foreground">
-                    {message.time}
-                  </span>
-                </div>
-              </div>
-            ) : null,
           )}
+          {status === 'ready' && roots.length === 0 && <p>Yayında yardım kategorisi bulunamadı.</p>}
+          {status === 'ready' && roots.length > 0 && (
+            <label className="grid gap-1 text-sm">
+              Kategori
+              <select className="rounded-md border bg-background p-2" value={topicId}
+                onChange={event => selectTopic(event.target.value)}>
+                <option value="">Kategori seçin</option>
+                {roots.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+              </select>
+            </label>
+          )}
+          {status === 'ready' && children.length > 0 && (
+            <label className="grid gap-1 text-sm">
+              Alt kategori
+              <select className="rounded-md border bg-background p-2" value={childId}
+                onChange={event => {
+                  setChildId(event.target.value);
+                  setArticleId('');
+                }}>
+                <option value="">{topic?.questions.length ? 'Kategoriye ait makaleler' : 'Alt kategori seçin'}</option>
+                {children.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+              </select>
+            </label>
+          )}
+          {status === 'ready' && articles.length > 0 && (
+            <label className="grid gap-1 text-sm">
+              Makale
+              <select className="rounded-md border bg-background p-2" value={articleId}
+                onChange={event => setArticleId(event.target.value)}>
+                <option value="">Makale seçin</option>
+                {articles.map(item => <option key={item.id} value={item.id}>{item.question}</option>)}
+              </select>
+            </label>
+          )}
+          {status === 'ready' && (child || (topic && children.length === 0)) && articles.length === 0 && (
+            <p>Bu kategoride yayınlanmış makale bulunamadı.</p>
+          )}
+          {status === 'ready' && article && (
+            <article className="space-y-2 rounded-lg border p-4">
+              <h3 className="text-sm font-semibold">{article.question}</h3>
+              <p className="whitespace-pre-wrap break-words text-sm">{article.answer}</p>
+            </article>
+          )}
+          {open && <LiveSupportConversation subject={article?.question ?? child?.title ?? topic?.title} />}
+          <div className="flex flex-wrap gap-2 border-t pt-4">
+            <Button asChild><Link href="/support" onClick={() => setOpen(false)}>Destek talepleri</Link></Button>
+            <Button variant="outline" asChild>
+              <a href={phone ? 'tel:' + phone : CONTACT}>{phone ? 'Telefonla ara' : 'İletişim'}</a>
+            </Button>
+          </div>
         </SheetBody>
-        <SheetFooter className="block p-0 sm:space-x-0">
-          <div className="p-4 bg-accent/50 flex gap-2">
-            <Avatar className="size-9">
-              <AvatarImage
-                src={toAbsoluteUrl('/media/avatars//300-14.png')}
-                alt=""
-              />
-              <AvatarFallback>CH</AvatarFallback>
-              <AvatarIndicator className="-end-2 -bottom-2">
-                <AvatarStatus variant="online" className="size-2.5" />
-              </AvatarIndicator>
-            </Avatar>
-            <div className="flex-1 flex items-center justify-between gap-0.5">
-              <div className="flex flex-col">
-                <div className="inline-flex gap-0.5 text-sm">
-                  <Link
-                    href="#"
-                    className="font-semibold text-mono hover:text-primary"
-                  >
-                    Jane Perez
-                  </Link>
-                  <span className="text-muted-foreground">
-                    wants to join chat
-                  </span>
-                </div>
-                <span className="text-xs text-muted-foreground">
-                  1 day ago • Design Team
-                </span>
-              </div>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline">
-                  Decline
-                </Button>
-                <Button size="sm" variant="mono">
-                  Accept
-                </Button>
-              </div>
-            </div>
-          </div>
-          <div className="p-5 flex items-center gap-2 relative">
-            <img
-              src={toAbsoluteUrl('/media/avatars/300-2.png')}
-              className="w-8 h-8 rounded-full absolute left-7 top-1/2 -translate-y-1/2"
-              alt=""
-            />
-            <Input
-              type="text"
-              value={emailInput}
-              onChange={(e) => setEmailInput(e.target.value)}
-              placeholder="Write a message..."
-              className="w-full ps-12 pe-24 py-4 h-auto"
-            />
-            <div className="absolute end-7 top-1/2 -translate-y-1/2 flex gap-2">
-              <Button size="sm" variant="ghost" mode="icon">
-                <Upload className="size-4!" />
-              </Button>
-              <Button size="sm" variant="mono">
-                Send
-              </Button>
-            </div>
-          </div>
-        </SheetFooter>
       </SheetContent>
     </Sheet>
   );
