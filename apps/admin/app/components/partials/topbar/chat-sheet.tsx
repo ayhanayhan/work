@@ -19,6 +19,7 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
   const [topicId, setTopicId] = useState('');
   const [childId, setChildId] = useState('');
   const [articleId, setArticleId] = useState('');
+  const [reading, setReading] = useState(false);
   const [phone, setPhone] = useState('');
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -61,11 +62,22 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
   const child = children.find(item => item.id === childId);
   const articles = child?.questions ?? topic?.questions ?? [];
   const article = articles.find(item => item.id === articleId);
+  const answer = article?.answer.trim() ?? '';
+  const introduction = answer.match(/^.+?[.!?…]+(?=\s|$)/)?.[0] ?? answer.split('\n')[0];
+  const hasMore = introduction.length < answer.length;
+  const showSupport = Boolean(article) || status === 'error' ||
+    (status === 'ready' && (roots.length === 0 || Boolean(topic && articles.length === 0 && (child || !children.length))));
+
+  function selectArticle(id: string) {
+    setArticleId(id);
+    setReading(false);
+  }
+
 
   function selectTopic(id: string) {
     setTopicId(id);
     setChildId('');
-    setArticleId('');
+    selectArticle('');
   }
 
   return (
@@ -93,71 +105,85 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
           )}
           {status === 'ready' && roots.length === 0 && <p>Yayında yardım kategorisi bulunamadı.</p>}
           {status === 'ready' && roots.length > 0 && (
-            <section aria-labelledby="help-topics" className="space-y-3">
-              <h2 id="help-topics" className="text-base font-semibold">Size nasıl yardımcı olabiliriz?</h2>
-              <div className="grid grid-cols-2 gap-2">
-                {roots.map(item => (
-                  <TopicButton key={item.id} title={item.title} selected={topicId === item.id}
-                    onClick={() => selectTopic(topicId === item.id ? '' : item.id)} />
-                ))}
-              </div>
-            </section>
-          )}
-          {status === 'ready' && topic && (
-            <section aria-label={topic.title} className="space-y-3 border-t pt-4">
-              {children.length > 0 && (
-                <div className="grid grid-cols-2 gap-2" aria-label="Alt kategoriler" role="group">
-                  {children.map(item => (
-                    <TopicButton key={item.id} title={item.title} selected={childId === item.id}
-                      onClick={() => {
-                        setChildId(childId === item.id ? '' : item.id);
-                        setArticleId('');
-                      }} />
+            <section key={article?.id ?? child?.id ?? topic?.id ?? 'topics'}
+              aria-label="Yardım konuları" className="space-y-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
+              {topic && (
+                <button type="button" className="text-sm font-medium text-primary hover:underline"
+                  onClick={() => {
+                    if (article) selectArticle('');
+                    else if (child) setChildId('');
+                    else selectTopic('');
+                  }}>
+                  ← Geri
+                </button>
+              )}
+              <h2 className="text-base font-semibold">
+                {article?.question ?? child?.title ?? topic?.title ?? 'Size nasıl yardımcı olabiliriz?'}
+              </h2>
+              {!topic && (
+                <div className="grid gap-2">
+                  {roots.map(item => (
+                    <TopicButton key={item.id} title={item.title} onClick={() => selectTopic(item.id)} />
                   ))}
                 </div>
               )}
-              {articles.length > 0 && (
-                <ul aria-label="Makaleler" className="divide-y overflow-hidden rounded-xl border">
+              {topic && !child && !article && children.length > 0 && (
+                <div className="grid gap-2" aria-label="Alt kategoriler" role="group">
+                  {children.map(item => (
+                    <TopicButton key={item.id} title={item.title} onClick={() => setChildId(item.id)} />
+                  ))}
+                </div>
+              )}
+              {topic && !article && articles.length > 0 && (
+                <ul aria-label="Makaleler" className="grid gap-2">
                   {articles.map(item => (
                     <li key={item.id}>
-                      <button type="button" aria-expanded={articleId === item.id}
-                        onClick={() => setArticleId(articleId === item.id ? '' : item.id)}
-                        className="w-full break-words px-3 py-3 text-left text-sm font-medium hover:bg-muted aria-expanded:bg-muted">
-                        {item.question}
-                      </button>
-                      {articleId === item.id && (
-                        <p className="whitespace-pre-wrap break-words px-3 py-3 text-sm">{item.answer}</p>
-                      )}
+                      <TopicButton title={item.question} onClick={() => selectArticle(item.id)} />
                     </li>
                   ))}
                 </ul>
               )}
-              {(child || children.length === 0) && articles.length === 0 && (
+              {topic && (child || children.length === 0) && articles.length === 0 && (
                 <p className="text-sm text-muted-foreground">Bu kategoride yayınlanmış makale bulunamadı.</p>
+              )}
+              {article && (
+                <div className="space-y-2 rounded-xl border p-3">
+                  <p className="whitespace-pre-wrap break-words text-sm">{reading ? answer : introduction}</p>
+                  {hasMore && (
+                    <button type="button" aria-expanded={reading}
+                      className="text-sm font-medium text-primary hover:underline"
+                      onClick={() => setReading(value => !value)}>
+                      {reading ? 'Daha az göster' : 'Devamını oku'}
+                    </button>
+                  )}
+                </div>
               )}
             </section>
           )}
-          {open && <LiveSupportConversation subject={article?.question ?? child?.title ?? topic?.title} />}
-          <div className="grid grid-cols-2 gap-2 border-t pt-4">
-            <Button asChild><Link href="/support" onClick={() => setOpen(false)}>Destek talepleri</Link></Button>
-            <Button variant="outline" asChild>
-              <a href={phone ? 'tel:' + phone : CONTACT}>{phone || 'İletişim'}</a>
-            </Button>
-          </div>
+          {open && showSupport && (
+            <div className="space-y-3 border-t pt-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
+              <LiveSupportConversation subject={article?.question ?? child?.title ?? topic?.title} />
+              <div className="grid grid-cols-2 gap-2">
+                <Button asChild><Link href="/support" onClick={() => setOpen(false)}>Destek talepleri</Link></Button>
+                <Button variant="outline" asChild>
+                  <a href={phone ? 'tel:' + phone : CONTACT}>{phone || 'İletişim'}</a>
+                </Button>
+              </div>
+            </div>
+          )}
         </SheetBody>
       </SheetContent>
     </Sheet>
   );
 }
 
-function TopicButton({ title, selected, onClick }: {
+function TopicButton({ title, onClick }: {
   title: string;
-  selected: boolean;
   onClick: () => void;
 }) {
   return (
-    <button type="button" aria-pressed={selected} onClick={onClick}
-      className="min-w-0 break-words rounded-xl border px-3 py-2.5 text-left text-sm font-medium hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary">
+    <button type="button" onClick={onClick}
+      className="w-full break-words rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-colors hover:bg-muted">
       {title}
     </button>
   );
