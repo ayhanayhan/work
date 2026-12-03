@@ -4,7 +4,7 @@ import {useEffect,useState} from 'react';
 import {api} from '../lib/api';
 import styles from './MissingStore.module.css';
 
-const reserved=new Set(['www','login','superadmin','dev','api','admin','app','academy','checkout','master','marketing','developer']);
+const reserved=new Set(['www','login','superadmin','dev','api','admin','app','academy','help','apps','checkout','master','marketing','developer']);
 export async function availableMissingStoreSlug(error:unknown,hostname:string,preview:boolean):Promise<string>{
   const e=error as {status?:number;message?:string}|null;
   if(preview||e?.status!==404||e.message!=='Store not found')return '';
@@ -54,9 +54,6 @@ export default function MissingStore({slug}:{slug:string}){
       </select>
     </header>
     <section className={styles.content}>
-      <div className={styles.illustration} aria-hidden="true">
-        <svg viewBox="0 0 120 120" fill="none"><rect x="19" y="27" width="82" height="73" rx="9" stroke="currentColor" strokeWidth="3"/><path d="M14 44 23 21h74l9 23v9a12 12 0 0 1-23 5 12 12 0 0 1-23 0 12 12 0 0 1-23 0 12 12 0 0 1-23-5v-9Z" fill="#e2f5ed" stroke="currentColor" strokeWidth="3" strokeLinejoin="round"/><path d="M45 100V74h30v26M14 44h92" stroke="currentColor" strokeWidth="3" strokeLinejoin="round"/></svg>
-      </div>
       <span className={styles.domain} dir="ltr">{slug}.ticarti.com</span>
       <h1>{t.title}</h1>
       <p>{t.description}</p>
