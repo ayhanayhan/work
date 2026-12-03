@@ -361,7 +361,7 @@ export function PlatformGeneralPage() {
   const save = () => {
     if(company.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(company.email)){setValidationError('Geçerli bir e-posta adresi girin.');return;}
     if(company.phone && !/^\+[1-9]\d{6,14}$/.test(company.phone)){setValidationError('Telefon numarası ülke kodu dahil 7–15 rakam içermelidir.');return;}
-    if(company.phone?.startsWith('+90') && !/^\+90(?:[2-5]\d{9}|850\d{7})$/.test(company.phone)){setValidationError('Türkiye numarasını başında sıfır olmadan 10 hane girin.');return;}
+    if(company.phone?.startsWith('+90') && !/^\+90[1-9]\d{9}$/.test(company.phone)){setValidationError('Türkiye numarasını başında sıfır olmadan 10 hane girin.');return;}
     if(company.website){try{const url=new URL(company.website);if(!['http:','https:'].includes(url.protocol))throw Error();}catch{setValidationError('Web sitesi http:// veya https:// ile başlamalı.');return;}}
     setValidationError('');void s.save();
   };
