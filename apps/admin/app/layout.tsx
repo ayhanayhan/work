@@ -10,6 +10,7 @@ import { ModulesProvider } from '@/providers/modules-provider';
 import { AdminSessionProvider } from '@/app/components/AdminSession';
 import { QueryProvider } from '@/providers/query-provider';
 import { ThemeProvider } from '@/providers/theme-provider';
+import { AdminBrandIconProvider } from '@/components/common/admin-brand-icon';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -36,6 +37,7 @@ export default async function RootLayout({
           inter.className,
         )}
       >
+        <AdminBrandIconProvider>
         <QueryProvider>
           <AdminSessionProvider>
             <SettingsProvider>
@@ -52,6 +54,7 @@ export default async function RootLayout({
             </SettingsProvider>
           </AdminSessionProvider>
         </QueryProvider>
+        </AdminBrandIconProvider>
       </body>
     </html>
   );
