@@ -41,6 +41,7 @@ export const MENU_SIDEBAR: MenuConfig = [
   },
   {
     title: 'İçerik', i18nKey: 'navigation.content', icon: FileText, children: [
+      { title: 'Yardım Merkezi', path: '/website/help' },
       { title: 'Sayfalar', i18nKey: 'navigation.pages', path: '/content/pages' },
       { title: 'Ticarti.com Blog', path: '/website/blog' },
       { title: 'Yorumlar', i18nKey: 'navigation.reviews', path: '/content/reviews' },
@@ -88,6 +89,10 @@ export const MENU_SIDEBAR: MenuConfig = [
   { title: 'Raporlar', i18nKey: 'navigation.reports', icon: TrendingUp, path: '/reports' },
   { title: 'SEO', i18nKey: 'navigation.seo', icon: FileText, path: '/seo' },
   { title: 'Destek', i18nKey: 'navigation.support', icon: LifeBuoy, path: '/support' },
+  { title: 'Canlı Destek', icon: LifeBuoy, children: [
+    { title: 'Konuşmalar', path: '/live-support' },
+    { title: 'Canlı Destek Ayarları', path: '/settings/live-support' },
+  ] },
   { title: 'İletişim Mesajları', icon: FileText, path: '/contact' },
   {
     title: 'Uygulamalar', icon: Plug, children: [

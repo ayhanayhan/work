@@ -3,5 +3,8 @@ import {WebsiteController} from './website.controller';
 import {WebsiteService} from './website.service';
 import {SuperAdminAuthGuard} from '../superadmin-auth/superadmin-auth.guard';
 
-@Module({controllers:[WebsiteController],providers:[WebsiteService,SuperAdminAuthGuard]})
+import {WebsiteHelpController} from './website-help.controller';
+import {WebsiteHelpService} from './website-help.service';
+
+@Module({controllers:[WebsiteController,WebsiteHelpController],providers:[WebsiteService,WebsiteHelpService,SuperAdminAuthGuard]})
 export class WebsiteModule {}
