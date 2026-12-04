@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 import CookieBanner from './CookieBanner';
+import MissingStore, { availableMissingStoreSlug } from './MissingStore';
 import MaintenanceCountdown from './MaintenanceCountdown';
 import LiveTrackerBeacon from './LiveTrackerBeacon';
 import DesignPreviewBridge from './DesignPreviewBridge';
@@ -27,7 +28,7 @@ function sourceId(row:any){return String(row?.sourceId||row?.settings?.__sourceI
 export default function StorefrontGate({children}:{children:React.ReactNode}){
  const preview=useMemo(()=>previewStateFromLocation(),[]);
  const platformBrowser=useMemo(()=>{if(typeof window==='undefined')return false;const host=window.location.hostname.toLowerCase().replace(/\.$/,'');return ['ticarti.com','www.ticarti.com','login.ticarti.com','app.ticarti.com','academy.ticarti.com','superadmin.ticarti.com','dev.ticarti.com'].includes(host)},[]);
- const[boot,setBoot]=useState<any>(null);const[error,setError]=useState('');
+ const[boot,setBoot]=useState<any>(null);const[error,setError]=useState('');const[missingSlug,setMissingSlug]=useState('');
  const[draftDesign,setDraftDesign]=useState<any>(()=>preview.design);
  const[draftSections,setDraftSections]=useState<any[]|null>(()=>preview.sections);
  const[draftMenus,setDraftMenus]=useState<any[]|null>(null);
@@ -37,7 +38,7 @@ export default function StorefrontGate({children}:{children:React.ReactNode}){
    document.body.classList.remove('ticarti-design-preview-loading');
  },[preview.isPreview,boot]);
 
- useEffect(()=>{if(platformBrowser)return;let live=true;const load=()=>api(`/storefront/${STORE}?currency=${encodeURIComponent(getCurrency())}&locale=${encodeURIComponent(getLocale())}`).then(x=>{if(live){setBoot(x);setError('');if(!preview.isPreview){setDraftDesign(null);setDraftSections(null);setDraftMenus(null)}}}).catch(e=>{if(live)setError(e?.message||'Store unavailable')});void load();const refresh=()=>void load();window.addEventListener('currency-change',refresh);window.addEventListener('locale-change',refresh);return()=>{live=false;window.removeEventListener('currency-change',refresh);window.removeEventListener('locale-change',refresh)}},[preview.isPreview,platformBrowser]);
+ useEffect(()=>{if(platformBrowser)return;let live=true;const load=()=>api(`/storefront/${STORE}?currency=${encodeURIComponent(getCurrency())}&locale=${encodeURIComponent(getLocale())}`).then(x=>{if(live){setBoot(x);setError('');setMissingSlug('');if(!preview.isPreview){setDraftDesign(null);setDraftSections(null);setDraftMenus(null)}}}).catch(async e=>{const slug=await availableMissingStoreSlug(e,window.location.hostname,preview.isPreview);if(live){setMissingSlug(slug);setError(e?.message||'Store unavailable')}});void load();const refresh=()=>void load();window.addEventListener('currency-change',refresh);window.addEventListener('locale-change',refresh);return()=>{live=false;window.removeEventListener('currency-change',refresh);window.removeEventListener('locale-change',refresh)}},[preview.isPreview,platformBrowser]);
 
  useEffect(()=>{const runtime=window as any;const cached=runtime.__TICARTI_DESIGN_DRAFTS__||{};
   if(preview.sourceMode==='demo'){runtime.__TICARTI_DESIGN_DRAFTS__={};}
@@ -51,6 +52,7 @@ export default function StorefrontGate({children}:{children:React.ReactNode}){
  },[boot?.design,draftDesign,preview.sourceMode]);
 
  if(platformBrowser)return <>{children}</>;
+ if(error&&missingSlug)return <MissingStore slug={missingSlug}/>;
  if(error)return <main style={{padding:24}}>{error}</main>;if(!boot)return <main style={{padding:24}}>Loading…</main>;if(boot.store?.maintenanceMode)return <MaintenanceCountdown store={boot.store}/>;
  const rawDesign=draftDesign||boot.design||{};
  const design=localizeNode(normalizeDesign(rawDesign),getLocale());
