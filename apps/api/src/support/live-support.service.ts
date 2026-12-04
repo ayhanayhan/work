@@ -9,6 +9,10 @@ export const CONVERSATION_CATEGORIES = [LIVE_CATEGORY, OFFLINE_CATEGORY];
 const conversation = { category: { in: CONVERSATION_CATEGORIES } };
 const active = { status: { in: ['OPEN', 'IN_PROGRESS'] as ('OPEN' | 'IN_PROGRESS')[] } };
 const messages = { where: { isInternal: false }, orderBy: { createdAt: 'asc' as const } };
+const lastPublicMessage = { ...messages, orderBy: { createdAt: 'desc' as const }, take: 1 };
+const warningMs = 60_000;
+type TicketActivity = { id: string; status: string; updatedAt: Date; messages: { authorType: string }[] };
+
 const tenant = { select: { name: true } };
 
 function text(value: unknown, limit: number) {
@@ -22,16 +26,93 @@ export class LiveSupportService {
     private readonly config: LiveSupportSettingsService,
   ) {}
 
+  private deadline(ticket: TicketActivity, minutes: number) {
+    if (ticket.status !== 'IN_PROGRESS' || ticket.messages.at(-1)?.authorType !== 'support') return null;
+    return ticket.updatedAt.getTime() + minutes * 60_000 + warningMs;
+  }
+
+  private async expire(ticket: TicketActivity, minutes: number) {
+    const deadline = this.deadline(ticket, minutes);
+    if (deadline === null || deadline > Date.now()) return false;
+    const result = await this.prisma.supportTicket.updateMany({
+      where: { id: ticket.id, status: 'IN_PROGRESS', updatedAt: ticket.updatedAt },
+      data: { status: 'CLOSED' },
+    });
+    return result.count === 1;
+  }
+
+  private metadataKey(id: string, kind: 'merchant-typing' | 'support-typing' | 'review') {
+    return `live_support:${id}:${kind}`;
+  }
+
+  private async typing(id: string, side: 'merchant-typing' | 'support-typing') {
+    const key = this.metadataKey(id, side);
+    const value = Date.now() + 7_000;
+    await this.prisma.platformSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
+  }
+
+  private async readTyping(id: string, side: 'merchant-typing' | 'support-typing') {
+    const record = await this.prisma.platformSetting.findUnique({ where: { key: this.metadataKey(id, side) } });
+    return typeof record?.value === 'number' && record.value > Date.now();
+  }
+
+  async merchantAction(tenantId: string, userId: string, id: string,
+    input: { action?: unknown; stars?: unknown; comment?: unknown }) {
+    const owner = { id, tenantId, createdById: userId, ...conversation };
+    const ticket = await this.prisma.supportTicket.findFirst({ where: owner, include: { messages } });
+    if (!ticket) throw new NotFoundException('Görüşme bulunamadı.');
+    if (input?.action === 'rate') {
+      const stars = input.stars;
+      if (ticket.status !== 'CLOSED' || typeof stars !== 'number' || !Number.isInteger(stars) || stars < 1 || stars > 5) {
+        throw new BadRequestException('Kapalı görüşme için 1–5 arası yıldız seçin.');
+      }
+      const key = this.metadataKey(id, 'review');
+      const value = { stars, comment: text(input.comment, 1000) };
+      return (await this.prisma.platformSetting.upsert({ where: { key }, create: { key, value }, update: {} })).value;
+    }
+    if (input?.action === 'close') {
+      await this.prisma.supportTicket.updateMany({ where: { ...owner, ...active }, data: { status: 'CLOSED' } });
+      return { ok: true };
+    }
+    if (ticket.status === 'CLOSED') throw new ConflictException('Görüşme kapatıldı.');
+    if (input?.action === 'typing') {
+      await this.typing(id, 'merchant-typing');
+      return { ok: true };
+    }
+    if (input?.action !== 'continue') throw new BadRequestException('Geçersiz işlem.');
+    if (await this.expire(ticket, await this.config.customerWaitMinutes())) throw new ConflictException('Yanıt süresi doldu.');
+    const result = await this.prisma.supportTicket.updateMany({
+      where: { ...owner, status: 'IN_PROGRESS', updatedAt: ticket.updatedAt },
+      data: { updatedAt: new Date() },
+    });
+    if (!result.count) throw new ConflictException('Görüşme güncellendi. Lütfen tekrar deneyin.');
+    return { ok: true };
+  }
+
   async merchantState(tenantId: string, userId: string) {
-    const [availability, current] = await Promise.all([
+    const [availability, current, minutes] = await Promise.all([
       this.config.availability(),
       this.prisma.supportTicket.findFirst({
         where: { ...conversation, tenantId, createdById: userId },
         include: { messages },
         orderBy: { createdAt: 'desc' },
       }),
+      this.config.customerWaitMinutes(),
     ]);
-    return { ...availability, conversation: current };
+    if (!current) return { ...availability, conversation: null };
+    const deadline = this.deadline(current, minutes);
+    const expired = await this.expire(current, minutes);
+    const closed = expired || current.status === 'CLOSED';
+    const review = closed ? await this.prisma.platformSetting.findUnique({
+      where: { key: this.metadataKey(current.id, 'review') },
+    }) : null;
+    return {
+      ...availability,
+      conversation: expired ? { ...current, status: 'CLOSED' } : current,
+      deadline: closed ? null : deadline,
+      typing: !closed && await this.readTyping(current.id, 'support-typing'),
+      review: review?.value ?? null,
+    };
   }
 
   async start(tenantId: string, userId: string, body: { message?: unknown; subject?: unknown }) {
@@ -61,6 +142,12 @@ export class LiveSupportService {
   async reply(tenantId: string, userId: string, id: string, value: unknown) {
     const body = text(value, 4000);
     if (!body) throw new BadRequestException('Mesajınızı yazın.');
+    const ticket = await this.prisma.supportTicket.findFirst({
+      where: { id, tenantId, createdById: userId, ...conversation, ...active },
+      include: { messages },
+    });
+    if (!ticket) throw new NotFoundException('Açık görüşme bulunamadı.');
+    if (await this.expire(ticket, await this.config.customerWaitMinutes())) throw new ConflictException('Yanıt süresi doldu.');
     return this.prisma.$transaction(async tx => {
       const updated = await tx.supportTicket.updateMany({
         where: { id, tenantId, createdById: userId, ...conversation, ...active },
@@ -83,7 +170,7 @@ export class LiveSupportService {
   }
 
   async list(agentId: string, filter: string) {
-    await this.agent(agentId);
+    const settings = await this.agent(agentId);
     const where: Prisma.SupportTicketWhereInput = filter === 'archive'
       ? { ...conversation, status: 'CLOSED', assignedTo: agentId }
       : filter === 'queue'
@@ -93,21 +180,36 @@ export class LiveSupportService {
           : { ...conversation, status: 'IN_PROGRESS', assignedTo: agentId };
     const items = await this.prisma.supportTicket.findMany({
       where,
-      include: { tenant },
+      include: { tenant, messages: lastPublicMessage },
       orderBy: { updatedAt: 'desc' },
       take: 100,
     });
-    return { items };
+    const expired = await Promise.all(items.map(item => this.expire(item, settings.customerWaitMinutes)));
+    return {
+      items: items.flatMap(({ messages: recent, ...item }, index) => expired[index] ? [] : [{
+        ...item,
+        latestMerchantMessageId: recent[0]?.authorType === 'merchant' ? recent[0].id : null,
+      }]),
+    };
   }
 
   async detail(agentId: string, id: string) {
-    await this.agent(agentId);
+    const settings = await this.agent(agentId);
     const ticket = await this.prisma.supportTicket.findFirst({
       where: { id, ...conversation, OR: [{ assignedTo: agentId }, { assignedTo: null, status: 'OPEN' }] },
       include: { tenant, messages },
     });
     if (!ticket) throw new NotFoundException('Görüşme bulunamadı.');
-    return ticket;
+    const expired = await this.expire(ticket, settings.customerWaitMinutes);
+    const closed = expired || ticket.status === 'CLOSED';
+    const review = closed ? await this.prisma.platformSetting.findUnique({
+      where: { key: this.metadataKey(id, 'review') },
+    }) : null;
+    return {
+      ...ticket, status: closed ? 'CLOSED' : ticket.status,
+      typing: !closed && await this.readTyping(id, 'merchant-typing'),
+      review: review?.value ?? null,
+    };
   }
 
   async act(agentId: string, id: string, input: { action?: unknown; message?: unknown }) {
@@ -127,9 +229,25 @@ export class LiveSupportService {
       });
     }
 
+    if (input?.action === 'typing') {
+      const assigned = await this.prisma.supportTicket.findFirst({
+        where: { id, ...conversation, assignedTo: agentId, status: 'IN_PROGRESS' },
+        select: { id: true },
+      });
+      if (!assigned) throw new NotFoundException('Açık görüşme bulunamadı.');
+      await this.typing(id, 'support-typing');
+      return { ok: true };
+    }
     const closing = input?.action === 'close';
     const body = text(input?.message, 4000);
     if (!closing && (input?.action !== 'reply' || !body)) throw new BadRequestException('Geçersiz işlem.');
+    const ticket = await this.prisma.supportTicket.findFirst({
+      where: { id, ...conversation, assignedTo: agentId, status: 'IN_PROGRESS' },
+      include: { messages },
+    });
+    if (!ticket || await this.expire(ticket, settings.customerWaitMinutes)) {
+      throw new ConflictException('Görüşme kapatıldı veya artık size atanmamış.');
+    }
     return this.prisma.$transaction(async tx => {
       const changed = await tx.supportTicket.updateMany({
         where: { id, ...conversation, assignedTo: agentId, status: 'IN_PROGRESS' },

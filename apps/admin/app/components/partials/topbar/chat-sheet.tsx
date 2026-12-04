@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { MessageCircle, Minus, Phone } from 'lucide-react';
+import { MessageCircle, Phone, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -16,6 +16,7 @@ const API = process.env.NEXT_PUBLIC_API_URL || '/api/v1';
 export function ChatSheet({ trigger }: { trigger: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [topicId, setTopicId] = useState('');
   const [childId, setChildId] = useState('');
@@ -95,6 +96,14 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
 
   return (
     <Sheet open={open} onOpenChange={value => {
+      if (!value && chatOpen && chat.conversation && chat.conversation.status !== 'CLOSED') {
+        setConfirming(true);
+        return;
+      }
+      if (!value) {
+        setChatOpen(false);
+        setConfirming(false);
+      }
       if (value && !chatOpen) {
         setStatus('loading');
         selectTopic('');
@@ -105,25 +114,21 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
         <SheetTrigger asChild>{trigger}</SheetTrigger>
         {chat.unread && <UnreadDot />}
       </span>
-      {!open && chatOpen && (
-        <button type="button" onClick={() => setOpen(true)}
-          className="fixed bottom-5 end-5 z-40 inline-flex items-center gap-2 rounded-full bg-primary px-4 py-3 text-sm font-medium text-primary-foreground shadow-lg">
-          <MessageCircle className="size-4" /> Ticarti Destek
-          {chat.unread && <UnreadDot />}
-        </button>
-      )}
-      <SheetContent className="flex h-[100dvh] w-full flex-col gap-3 sm:max-w-md">
+      <SheetContent close={!chatOpen} className="flex h-[100dvh] w-full flex-col gap-3 sm:max-w-md">
         <SheetHeader className="shrink-0 pe-16">
           <SheetTitle>{chatOpen ? 'Canlı Destek' : 'Yardım ve Destek'}</SheetTitle>
           {phoneLink}
         </SheetHeader>
         {chatOpen ? (
           <div className="flex min-h-0 flex-1 flex-col gap-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
-            <button type="button" aria-label="Sohbeti küçült" onClick={() => setOpen(false)}
-              className="absolute end-11 top-3 rounded p-1 hover:bg-muted"><Minus className="size-4" /></button>
-            <button type="button" onClick={() => setChatOpen(false)}
-              className="self-start text-sm font-medium text-primary hover:underline">← Yardıma dön</button>
-            <LiveSupportConversation chat={chat} />
+            <button type="button" aria-label="Sohbeti kapat"
+              onClick={() => {
+                if (chat.conversation && chat.conversation.status !== 'CLOSED') setConfirming(true);
+                else { setChatOpen(false); setOpen(false); }
+              }}
+              className="absolute end-5 top-3 rounded p-1 hover:bg-muted"><X className="size-4" /></button>
+            <LiveSupportConversation key={chat.conversation?.id ?? 'new'} chat={chat}
+              confirming={confirming} cancelClose={() => setConfirming(false)} />
           </div>
         ) : <SheetBody className="min-h-0 flex-1 space-y-4 overflow-y-auto">
           {status === 'loading' && <p role="status">Yardım konuları yükleniyor…</p>}

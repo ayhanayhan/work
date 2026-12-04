@@ -13,6 +13,13 @@ export class LiveSupportSettingsService {
   }
   private text(v:unknown,max=2000){return typeof v==='string'?v.trim().slice(0,max):'';}
   private translations(v:any){const out:Record<string,string>={};for(const [k,x] of Object.entries(v||{})){if(/^[a-z]{2,3}(?:-[a-zA-Z]{2,8})?$/.test(k)&&typeof x==='string')out[k]=this.text(x);}return out;}
+  async customerWaitMinutes(): Promise<number> {
+    const minutes = (await this.read('live_support_settings'))?.customerWaitMinutes;
+    return Number.isInteger(minutes) && minutes >= 1 && minutes <= 120
+      ? minutes
+      : DEFAULT_SETTINGS.customerWaitMinutes;
+  }
+
   async settings(){
     const [stored,general,ai,agents]=await Promise.all([this.read('live_support_settings'),this.read('general'),this.read('ai_services'),this.prisma.superAdmin.findMany({where:{isActive:true},select:{id:true,name:true,email:true}})]);
     const settings={...DEFAULT_SETTINGS,...(stored||{}),ai:{...DEFAULT_SETTINGS.ai,...(stored?.ai||{})}};
@@ -53,9 +60,13 @@ export class LiveSupportSettingsService {
     if (body.ai?.enabled && !model && !current.models.some(item => item.key === serviceKey)) {
       throw new BadRequestException('Bir model adı girin veya aktif bir metin servisi seçin.');
     }
+    const customerWaitMinutes = Number(body.customerWaitMinutes ?? current.settings.customerWaitMinutes);
+    if (!Number.isInteger(customerWaitMinutes) || customerWaitMinutes < 1 || customerWaitMinutes > 120) {
+      throw new BadRequestException('Müşteri yanıt süresi 1–120 dakika olmalıdır.');
+    }
     const maxConcurrent=Number(body.maxConcurrent),maxArticles=Number(body.ai?.maxArticles);
     if(!Number.isInteger(maxConcurrent)||maxConcurrent<1||maxConcurrent>50||!Number.isInteger(maxArticles)||maxArticles<1||maxArticles>10)throw new BadRequestException('Invalid limits');
-    const value={enabled:body.enabled===true,timezone,hours:hours.map((h:any)=>({day:h.day,enabled:h.enabled===true,start:h.start,end:h.end})),agentIds,phoneEnabled:body.phoneEnabled===true,phoneOutsideHours:body.phoneOutsideHours===true,offlineEnabled:body.offlineEnabled===true,maxConcurrent,welcome:this.translations(body.welcome),offline:this.translations(body.offline),ai:{enabled:body.ai?.enabled===true,serviceKey,prompt:this.text(body.ai?.prompt,8000),maxArticles,provider,model,baseUrl,apiKeyRef,maxTokens}};
+    const value={enabled:body.enabled===true,timezone,hours:hours.map((h:any)=>({day:h.day,enabled:h.enabled===true,start:h.start,end:h.end})),agentIds,phoneEnabled:body.phoneEnabled===true,phoneOutsideHours:body.phoneOutsideHours===true,offlineEnabled:body.offlineEnabled===true,maxConcurrent,customerWaitMinutes,welcome:this.translations(body.welcome),offline:this.translations(body.offline),ai:{enabled:body.ai?.enabled===true,serviceKey,prompt:this.text(body.ai?.prompt,8000),maxArticles,provider,model,baseUrl,apiKeyRef,maxTokens}};
     await this.write('live_support_settings',value);return this.settings();
   }
   async publicPhone() {

@@ -24,6 +24,16 @@ export class MerchantLiveSupportController {
     return this.support.start(tenantId, req.user.sub, body);
   }
 
+  @Patch(':id')
+  action(
+    @CurrentTenant() tenantId: string,
+    @Req() req: { user: { sub: string } },
+    @Param('id') id: string,
+    @Body() body: { action?: unknown; stars?: unknown; comment?: unknown },
+  ) {
+    return this.support.merchantAction(tenantId, req.user.sub, id, body);
+  }
+
   @Post(':id/messages')
   reply(
     @CurrentTenant() tenantId: string,

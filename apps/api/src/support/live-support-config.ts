@@ -1,4 +1,4 @@
-export type LiveSettings = {enabled:boolean;timezone:string;hours:{day:number;enabled:boolean;start:string;end:string}[];agentIds:string[];phoneEnabled:boolean;phoneOutsideHours:boolean;offlineEnabled:boolean;maxConcurrent:number;welcome:Record<string,string>;offline:Record<string,string>;ai:{enabled:boolean;serviceKey:string;prompt:string;maxArticles:number;provider:string;model:string;baseUrl:string;apiKeyRef:string;maxTokens:number}};
+export type LiveSettings = {enabled:boolean;timezone:string;hours:{day:number;enabled:boolean;start:string;end:string}[];agentIds:string[];phoneEnabled:boolean;phoneOutsideHours:boolean;offlineEnabled:boolean;maxConcurrent:number;customerWaitMinutes:number;welcome:Record<string,string>;offline:Record<string,string>;ai:{enabled:boolean;serviceKey:string;prompt:string;maxArticles:number;provider:string;model:string;baseUrl:string;apiKeyRef:string;maxTokens:number}};
 export const DEFAULT_SETTINGS:LiveSettings = {
   "enabled": false,
   "timezone": "Europe/Istanbul",
@@ -51,6 +51,7 @@ export const DEFAULT_SETTINGS:LiveSettings = {
   "phoneOutsideHours": false,
   "offlineEnabled": true,
   "maxConcurrent": 5,
+  "customerWaitMinutes": 5,
   "welcome": {
     "tr": "Merhaba! Size nasıl yardımcı olabiliriz?",
     "en": "Hello! How can we help you?",

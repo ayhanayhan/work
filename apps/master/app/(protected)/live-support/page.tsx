@@ -5,10 +5,15 @@ import {Container} from '@/components/common/container';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
+import {useSupportSound} from './support-sound';
 import {ArrowLeft, Headphones, Search, Send} from 'lucide-react';
 export default function Page(){
  const {request,restoring}=useMasterSession();const [items,setItems]=useState<any[]>([]),[selected,setSelected]=useState(''),[detail,setDetail]=useState<any>(null),[filter,setFilter]=useState('active'),[query,setQuery]=useState(''),[message,setMessage]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [refresh,setRefresh]=useState(0);
+ const typingSent=useRef({id:'',at:0});
+ const [notification,setNotification]=useState<string | null>(null);
+ const known=useRef<Map<string,string> | null>(null);
+ useSupportSound(notification);
  const end=useRef<HTMLDivElement>(null);
  const lastMessage=detail?.messages?.at(-1)?.id;
  useEffect(()=>{end.current?.scrollIntoView({block:'nearest'});},[lastMessage]);
@@ -22,17 +27,38 @@ export default function Page(){
          request('/superadmin/live-support/conversations?filter='+filter),
          selected?request('/superadmin/live-support/conversations/'+encodeURIComponent(selected)):null,
        ]);
-       if(!cancelled){setItems(list.items||[]);setDetail(thread);}
+       if(!cancelled){
+         const rows=list.items||[];
+         const next=new Map<string,string>(rows.map((row:{id:string;latestMerchantMessageId?:string})=>
+           [row.id,row.latestMerchantMessageId||'']));
+         if(known.current){
+           const incoming=rows.find((row:{id:string;latestMerchantMessageId?:string})=>
+             row.latestMerchantMessageId && known.current?.get(row.id)!==row.latestMerchantMessageId);
+           if(incoming) setNotification(incoming.latestMerchantMessageId);
+         }else setNotification('');
+         known.current=next;
+         setItems(rows);setDetail(thread);
+       }
      }catch(e:unknown){
        if(!cancelled){setDetail(null);setError(e instanceof Error?e.message:'Görüşmeler yüklenemedi.');}
      }finally{
-       if(!cancelled)timer=setTimeout(load,5000);
+       if(!cancelled)timer=setTimeout(load,2500);
      }
    }
    void load();
    return()=>{cancelled=true;clearTimeout(timer);};
  },[request,restoring,filter,selected,refresh]);
- async function act(action:string){if(!selected)return;setBusy(true);setError('');try{await request('/superadmin/live-support/conversations/'+encodeURIComponent(selected),{method:'PATCH',body:JSON.stringify({action,message:message.trim()})});if(action==='claim')setFilter('active');if(action==='close')setFilter('archive');if(action==='reply')setMessage('');setRefresh(value=>value+1)}catch(e:any){setError(e.message)}finally{setBusy(false)}}
+ async function act(action:string){if(!selected)return;setBusy(true);setError('');try{await request('/superadmin/live-support/conversations/'+encodeURIComponent(selected),{method:'PATCH',body:JSON.stringify({action,message:message.trim()})});if(action==='claim'){known.current=null;setFilter('active');}if(action==='close'){known.current=null;setFilter('archive');}if(action==='reply')setMessage('');setRefresh(value=>value+1)}catch(e:any){setError(e.message)}finally{setBusy(false)}}
+ function compose(value:string){
+   setMessage(value);
+   if(!selected || !value.trim())return;
+   const now=Date.now();
+   if(typingSent.current.id===selected && now-typingSent.current.at<3000)return;
+   typingSent.current={id:selected,at:now};
+   void request('/superadmin/live-support/conversations/'+encodeURIComponent(selected),{
+     method:'PATCH',body:JSON.stringify({action:'typing'}),
+   }).catch(()=>{});
+ }
  const visibleItems=items.filter(item=>
    (item.subject+' '+(item.tenant?.name||'')).toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr')));
  const statusLabels: Record<string,string>={OPEN:'Bekliyor',IN_PROGRESS:'Görüşmede',CLOSED:'Kapalı'};
@@ -48,7 +74,7 @@ export default function Page(){
              {tabs.map(([key,label])=>(
                <button key={key} type="button" aria-pressed={filter===key}
                  className="rounded-lg px-2 py-2 text-xs font-medium aria-pressed:bg-background aria-pressed:text-primary aria-pressed:shadow-sm"
-                 onClick={()=>{if(filter===key)return;setError('');setItems([]);setFilter(key);setSelected('');setDetail(null);setMessage('');}}>
+                 onClick={()=>{if(filter===key)return;setError('');setItems([]);known.current=null;setFilter(key);setSelected('');setDetail(null);setMessage('');}}>
                  {label}
                </button>
              ))}
@@ -102,11 +128,18 @@ export default function Page(){
                ))}
                <div ref={end}/>
              </div>
+             {detail.typing&&<p role="status" className="px-4 py-2 text-xs text-muted-foreground">Müşteri yazıyor…</p>}
+             {detail.review&&(
+               <div className="space-y-1 border-t border-border/60 p-3 text-sm">
+                 <p className="font-medium">Müşteri değerlendirmesi · {detail.review.stars}/5</p>
+                 {detail.review.comment&&<p className="whitespace-pre-wrap break-words">{detail.review.comment}</p>}
+               </div>
+             )}
              {detail.status==='IN_PROGRESS'&&(
                <form className="flex shrink-0 items-end gap-2 border-t border-border/60 p-3"
                  onSubmit={event=>{event.preventDefault();if(!busy&&message.trim())void act('reply');}}>
                  <Textarea aria-label="Yanıtınız" placeholder="Yanıtınızı yazın" rows={2} maxLength={4000}
-                   className="min-h-12 resize-none rounded-xl" value={message} onChange={event=>setMessage(event.target.value)}/>
+                   className="min-h-12 resize-none rounded-xl" value={message} onChange={event=>compose(event.target.value)}/>
                  <Button type="submit" disabled={busy||!message.trim()}><Send className="size-4"/> Gönder</Button>
                </form>
              )}
