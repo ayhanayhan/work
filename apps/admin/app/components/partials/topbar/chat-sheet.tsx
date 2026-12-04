@@ -1,20 +1,21 @@
 'use client';
 
 import Link from 'next/link';
+import { MessageCircle, Minus, Phone } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
-import { LiveSupportConversation } from './live-support-conversation';
+import { LiveSupportConversation, useLiveSupport } from './live-support-conversation';
 
 type Article = { id: string; question: string; answer: string };
 type Topic = { id: string; title: string; parentId?: string | null; questions: Article[] };
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api/v1';
-const CONTACT = 'https://ticarti.com/contact';
 
 export function ChatSheet({ trigger }: { trigger: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [topicId, setTopicId] = useState('');
   const [childId, setChildId] = useState('');
@@ -42,7 +43,12 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
         if (!controller.signal.aborted) setStatus('error');
       });
 
-    fetch(API + '/public/live-support/phone', options)
+    return () => controller.abort();
+  }, [open, attempt]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(API + '/public/live-support/phone', { signal: controller.signal, cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
       .then(data => {
         if (!controller.signal.aborted) {
@@ -54,7 +60,7 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
       });
 
     return () => controller.abort();
-  }, [open, attempt]);
+  }, [open]);
 
   const roots = topics.filter(topic => !topic.parentId);
   const topic = roots.find(item => item.id === topicId);
@@ -62,6 +68,7 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
   const child = children.find(item => item.id === childId);
   const articles = child?.questions ?? topic?.questions ?? [];
   const article = articles.find(item => item.id === articleId);
+  const chat = useLiveSupport(article?.question ?? child?.title ?? topic?.title, open && chatOpen);
   const answer = article?.answer.trim() ?? '';
   const introduction = answer.match(/^.+?[.!?…]+(?=\s|$)/)?.[0] ?? answer.split('\n')[0];
   const hasMore = introduction.length < answer.length;
@@ -80,19 +87,45 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
     selectArticle('');
   }
 
+  const phoneLink = phone ? (
+    <a href={`tel:${phone}`} className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
+      <Phone className="size-4" aria-hidden="true" />{phone}
+    </a>
+  ) : null;
+
   return (
     <Sheet open={open} onOpenChange={value => {
-      if (value) {
+      if (value && !chatOpen) {
         setStatus('loading');
-        setPhone('');
         selectTopic('');
       }
       setOpen(value);
     }}>
-      <SheetTrigger asChild>{trigger}</SheetTrigger>
-      <SheetContent className="sm:max-w-md">
-        <SheetHeader><SheetTitle>Yardım ve Destek</SheetTitle></SheetHeader>
-        <SheetBody className="scrollable-y-auto space-y-4">
+      <span className="relative inline-flex">
+        <SheetTrigger asChild>{trigger}</SheetTrigger>
+        {chat.unread && <UnreadDot />}
+      </span>
+      {!open && chatOpen && (
+        <button type="button" onClick={() => setOpen(true)}
+          className="fixed bottom-5 end-5 z-40 inline-flex items-center gap-2 rounded-full bg-primary px-4 py-3 text-sm font-medium text-primary-foreground shadow-lg">
+          <MessageCircle className="size-4" /> Ticarti Destek
+          {chat.unread && <UnreadDot />}
+        </button>
+      )}
+      <SheetContent className="flex h-[100dvh] w-full flex-col gap-3 sm:max-w-md">
+        <SheetHeader className="shrink-0 pe-16">
+          <SheetTitle>{chatOpen ? 'Canlı Destek' : 'Yardım ve Destek'}</SheetTitle>
+          {phoneLink}
+        </SheetHeader>
+        {chatOpen ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
+            <button type="button" aria-label="Sohbeti küçült" onClick={() => setOpen(false)}
+              className="absolute end-11 top-3 rounded p-1 hover:bg-muted"><Minus className="size-4" /></button>
+            <button type="button" onClick={() => setChatOpen(false)}
+              className="self-start text-sm font-medium text-primary hover:underline">← Yardıma dön</button>
+            <LiveSupportConversation chat={chat} />
+          </div>
+        ) : <SheetBody className="min-h-0 flex-1 space-y-4 overflow-y-auto">
           {status === 'loading' && <p role="status">Yardım konuları yükleniyor…</p>}
           {status === 'error' && (
             <div className="space-y-2">
@@ -160,19 +193,18 @@ export function ChatSheet({ trigger }: { trigger: ReactNode }) {
               )}
             </section>
           )}
-          {open && showSupport && (
+          {open && (showSupport || chat.conversation) && (
             <div className="space-y-3 border-t border-border/50 pt-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-300">
               <h3 className="text-sm font-semibold">Daha fazla yardıma mı ihtiyacınız var?</h3>
-              <LiveSupportConversation subject={article?.question ?? child?.title ?? topic?.title} />
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-2 sm:grid-cols-2">
+                {chat.canOpen && <Button variant="outline" onClick={() => setChatOpen(true)}>
+                  <MessageCircle className="size-4" /> {chat.label}
+                </Button>}
                 <Button asChild><Link href="/support" onClick={() => setOpen(false)}>Destek talepleri</Link></Button>
-                <Button variant="outline" asChild>
-                  <a href={phone ? 'tel:' + phone : CONTACT}>{phone ? `Ara · ${phone}` : 'İletişim'}</a>
-                </Button>
               </div>
             </div>
           )}
-        </SheetBody>
+        </SheetBody>}
       </SheetContent>
     </Sheet>
   );
@@ -188,4 +220,11 @@ function TopicButton({ title, onClick }: {
       {title}
     </button>
   );
+}
+
+
+function UnreadDot() {
+  return <span role="status" className="pointer-events-none absolute -end-0.5 -top-0.5 size-2.5 rounded-full bg-red-500 ring-2 ring-background motion-safe:animate-pulse">
+    <span className="sr-only">Yeni destek yanıtı</span>
+  </span>;
 }

@@ -59,14 +59,9 @@ export class LiveSupportSettingsService {
     await this.write('live_support_settings',value);return this.settings();
   }
   async publicPhone() {
-    const [stored, general] = await Promise.all([
-      this.read('live_support_settings'),
-      this.read('general'),
-    ]);
-    const settings = { ...DEFAULT_SETTINGS, ...stored } as typeof DEFAULT_SETTINGS;
+    const general = await this.read('general');
     const phone = this.text(general?.company?.phone, 32).replace(/[\s().-]/g, '');
-    if (!settings.phoneEnabled || !/^\+?[0-9]{7,15}$/.test(phone)) return { phone: '' };
-    return { phone: settings.phoneOutsideHours || this.isOpen(settings) ? phone : '' };
+    return { phone: /^\+?[0-9]{7,15}$/.test(phone) ? phone : '' };
   }
 
   async availability() {
